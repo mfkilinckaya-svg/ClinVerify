@@ -14084,11 +14084,57 @@ function cvDevParseCobas(text) {
   return { tests: blocks, records: recs, realigned: realigned };
 }
 
+// ── Sysmex XN/XR IPU export ("XR_00-02 (Build 53)_SAMPLE.csv") ──
+// Line 1: "Do not use items enclosed in [ ] for reports." Line 2: header.
+// One row per measurement; each parameter is a column "NAME(unit)",
+// usually followed by "NAME/M" (mark: * = low reliability, +/- = outside
+// the reference range). Research parameters in [ ] are skipped. The
+// analyser's nickname (XR-9000-1-A) identifies the instrument.
+function cvDevIsSysmexXN(text) {
+  var lines = String(text).replace(/^﻿/, '').split(/\r\n|\r|\n/);
+  return lines.length > 2 && /^Do not use items enclosed in \[ \]/.test(lines[0]) && /^Nickname,Analyzer ID,Date,Time/.test(lines[1] || '');
+}
+
+function cvDevParseSysmexXN(text) {
+  var lines = String(text).replace(/^﻿/, '').split(/\r\n|\r|\n/).filter(function(l){ return l.trim() !== ''; });
+  var h = cvDevSplit(lines[1]).map(function(s){ return s.trim(); });
+  var col = function(n){ return h.indexOf(n); };
+  var iNick = col('Nickname'), iDate = col('Date'), iTime = col('Time'), iSid = col('Sample No.'), iMode = col('Measurement Mode');
+  var params = [];
+  h.forEach(function(name, i){
+    var m = /^([A-Za-z][A-Za-z0-9#%&\-]*)\((.+)\)$/.exec(name);
+    if (!m || /^Q-Flag/i.test(name)) return;
+    var mk = h.indexOf(m[1] + '/M');
+    params.push({ i: i, name: m[1], unit: m[2] === 'Ratio' ? '' : m[2], mark: mk });
+  });
+  var recs = [], seen = {};
+  for (var L = 2; L < lines.length; L++) {
+    var c = cvDevSplit(lines[L]);
+    var d = (c[iDate] || '').trim().split('/');   // dd/mm/yyyy
+    var time = d.length === 3 ? d[2] + '/' + d[1] + '/' + d[0] + ' ' + (c[iTime] || '').trim() : (c[iDate] || '') + ' ' + (c[iTime] || '');
+    var mode = iMode >= 0 ? (c[iMode] || '').trim() : '';
+    var nick = (c[iNick] || '').trim();
+    params.forEach(function(p){
+      var raw = (c[p.i] || '').trim();
+      if (!/^-?\d+(\.\d+)?$/.test(raw)) return;
+      var mark = p.mark >= 0 ? (c[p.mark] || '').trim() : '';
+      recs.push({ sampleId: (c[iSid] || '').trim(), run: '', disc: mode, code: p.name, test: p.name,
+                  result: parseFloat(raw), raw: raw, unit: p.unit, alarm: mark === '*' ? '* (low reliability)' : '',
+                  msg: '', module: nick + (mode && mode !== 'WB' ? ' (' + mode + ')' : ''), time: time });
+      seen[p.name] = 1;
+    });
+  }
+  return { tests: params.filter(function(p){ return seen[p.name]; }).map(function(p){ return { code: p.name, name: p.name }; }),
+           records: recs, realigned: 0,
+           instrumentOf: function(mod){ var m = /XR-\d+-(\d+)/.exec(mod || ''); return m ? 'XR-' + m[1] : ''; } };
+}
+
 // Registry of instrument export formats. Each parser returns
 // { tests:[{code,name}], records:[{sampleId, run, test, result, raw, unit, alarm, module, time}], realigned }
 // so every module import works unchanged for any format added here.
 var CV_DEVICE_FORMATS = [
-  { name: 'Roche cobas result export (.csv)', detect: cvDevIsCobas, parse: cvDevParseCobas }
+  { name: 'Roche cobas result export (.csv)', detect: cvDevIsCobas, parse: cvDevParseCobas },
+  { name: 'Sysmex XN/XR export (_SAMPLE.csv)', detect: cvDevIsSysmexXN, parse: cvDevParseSysmexXN }
 ];
 
 // "ATPO0017", "atpo017", "atpo17" → "atpo17"
@@ -14111,26 +14157,40 @@ function cvDevEsc(s) { return String(s).replace(/[&<>"]/g, function(ch){ return 
 // ── Read a file chosen by the user and parse it ──
 function cvDevPickFile(cb) {
   var input = document.createElement('input');
-  input.type = 'file'; input.accept = '.csv,.txt';
+  input.type = 'file'; input.accept = '.csv,.txt'; input.multiple = true;
   input.onchange = function(){
-    var file = input.files && input.files[0];
-    if (!file) return;
-    var reader = new FileReader();
-    reader.onload = function(e){
-      var text = e.target.result;
-      var fmt = CV_DEVICE_FORMATS.find(function(F){ return F.detect(text, file.name); });
-      if (!fmt) {
+    var files = Array.prototype.slice.call(input.files || []);
+    if (!files.length) return;
+    Promise.all(files.map(function(file){
+      return new Promise(function(res){
+        var reader = new FileReader();
+        reader.onload = function(e){ res({ file: file, text: e.target.result }); };
+        reader.onerror = function(){ res({ file: file, text: null }); };
+        reader.readAsText(file);
+      });
+    })).then(function(items){
+      var merged = null, fmtName = null, bad = [];
+      items.forEach(function(it){
+        var fmt = it.text !== null && CV_DEVICE_FORMATS.find(function(F){ return F.detect(it.text, it.file.name); });
+        if (!fmt) { bad.push(it.file.name); return; }
+        var parsed;
+        try { parsed = fmt.parse(it.text); } catch (err) { bad.push(it.file.name + ' (' + err.message + ')'); return; }
+        if (!merged) { merged = parsed; merged.format = fmt.name; fmtName = fmt.name; return; }
+        if (fmt.name !== fmtName) { bad.push(it.file.name + ' (different format)'); return; }
+        parsed.tests.forEach(function(t){ if (!merged.tests.some(function(x){ return x.name === t.name; })) merged.tests.push(t); });
+        merged.records = merged.records.concat(parsed.records);
+        merged.realigned += parsed.realigned || 0;
+      });
+      if (!merged) {
         alert('This file is not a recognised instrument export.\n\nSupported formats: ' + CV_DEVICE_FORMATS.map(function(F){ return F.name; }).join(', ') +
               '.\n\nFor other files use the template upload or paste.');
         return;
       }
-      var parsed;
-      try { parsed = fmt.parse(text); parsed.format = fmt.name; } catch (err) { alert('Could not read the file: ' + err.message); return; }
-      if (!parsed.records.length) { alert('The file contains no results.'); return; }
-      cb(parsed, file);
-    };
-    reader.onerror = function(){ alert('Could not read the file.'); };
-    reader.readAsText(file);
+      if (bad.length) alert('Not read: ' + bad.join(', '));
+      if (!merged.records.length) { alert('The file contains no results.'); return; }
+      var name = files.length === 1 ? files[0].name : files[0].name + ' (+' + (files.length - 1) + ')';
+      cb(merged, { name: name });
+    });
   };
   input.click();
 }
@@ -14190,7 +14250,14 @@ function cvDevDialog(opts, cb) {
       }).join('');
     if (ms.length > 1) selM.selectedIndex = 1;
   };
-  selT.onchange = fillMods; fillMods();
+  var instrFromMod = function(){
+    var el = ov.querySelector('#cvdev-instr');
+    if (el && opts.parsed.instrumentOf && !el._userSet) { var g = opts.parsed.instrumentOf(selM.value); if (g) el.value = g; }
+  };
+  selT.onchange = function(){ fillMods(); instrFromMod(); };
+  selM.onchange = instrFromMod;
+  fillMods(); instrFromMod();
+  var _ie = ov.querySelector('#cvdev-instr'); if (_ie) _ie.oninput = function(){ _ie._userSet = true; };
   var close = function(){ ov.remove(); };
   ov.querySelector('#cvdev-cancel').onclick = close;
   ov.querySelector('#cvdev-ok').onclick = function(){
