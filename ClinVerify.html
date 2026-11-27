@@ -13993,7 +13993,9 @@ function cvUploadMentor() {
 // File-name hints for instrument names. Extend as needed.
 var CV_INSTRUMENT_HINTS = [
   { re: /(^|[^a-z])lud(vik)?/i, name: 'Ludvik' },
-  { re: /(^|[^a-z])sol(an)?/i,  name: 'Solan' }
+  { re: /(^|[^a-z])sol(an)?/i,  name: 'Solan' },
+  { re: /cs[-_ ]?k(?![a-z])/i,     name: 'CS-K' },
+  { re: /cs[-_ ]?m(?![a-z])/i,     name: 'CS-M' }
 ];
 
 // ── CSV line split (comma, double quotes) ──
@@ -14139,12 +14141,95 @@ function cvDevParseSysmexXN(text) {
            instrumentOf: function(mod){ var m = /XR-\d+-(\d+)/.exec(mod || ''); return m ? 'XR-' + m[1] : ''; } };
 }
 
+// Date "dd/mm/yyyy hh:mm" or "yyyy/mm/dd hh:mm" → "yyyy/mm/dd hh:mm"
+function cvDevIsoTime(s) {
+  s = String(s || '').trim();
+  var m = /^(\d{2})[\/.](\d{2})[\/.](\d{4})(.*)$/.exec(s);
+  return m ? m[3] + '/' + m[2] + '/' + m[1] + m[4] : s;
+}
+
+// ── Sysmex CS-series sample export ──
+// Header row: Status, Rack, Tube Pos., Sample No., … Time, … Replications …
+// then one 3-column block per test: "APTT-FS~sec" (value), "", "" (flag in
+// the 3rd cell: * = flagged, > / < = outside range). Trailing columns hold
+// reagent lots and are ignored.
+function cvDevIsSysmexCS(text) {
+  return /^"?Status"?,"?Rack"?,"?Tube Pos\."?,"?Sample No\."?/.test(String(text).replace(/^﻿/, ''));
+}
+
+function cvDevParseSysmexCS(text) {
+  var lines = String(text).replace(/^﻿/, '').split(/\r\n|\r|\n/).filter(function(l){ return l.trim() !== ''; });
+  var h = cvDevSplit(lines[0]).map(function(s){ return s.trim(); });
+  var iSid = h.indexOf('Sample No.'), iTime = h.indexOf('Time'), iRep = h.indexOf('Replications');
+  var start = h.indexOf('Date/Time Ordered') + 1;
+  var blocks = [], used = {};
+  for (var i = start; i < h.length; i++) {
+    if (!h[i] || h[i + 1] !== '') continue;
+    var parts = h[i].split('~'), name = parts[0].replace(/\s+/g, ' ').trim(), unit = parts[1] || '';
+    if (unit === 'dOD') continue;                    // raw optical density, not a result
+    unit = unit.replace('_', '/');
+    var label = name + (unit ? ' (' + unit + ')' : '');
+    if (used[label]) label += ' #' + (++used[label]); else used[label] = 1;
+    blocks.push({ i: i, name: label, unit: unit });
+  }
+  var recs = [], seen = {};
+  for (var L = 1; L < lines.length; L++) {
+    var c = cvDevSplit(lines[L]);
+    var sid = (c[iSid] || '').trim().replace(/\*$/, '').trim();
+    blocks.forEach(function(b){
+      var raw = (c[b.i] || '').trim(), flag = (c[b.i + 2] || '').trim();
+      if (raw === '' && !flag) return;
+      var num = /^-?\d+(\.\d+)?$/.test(raw) ? parseFloat(raw) : null;
+      recs.push({ sampleId: sid, run: (c[iRep] || '').trim(), disc: '', code: b.name, test: b.name, result: num, raw: raw,
+                  unit: b.unit, alarm: flag === '>' ? '>Test' : flag === '<' ? '<Test' : flag ? flag : '', msg: '', module: '',
+                  time: cvDevIsoTime(c[iTime]) });
+      seen[b.name] = 1;
+    });
+  }
+  return { tests: blocks.filter(function(b){ return seen[b.name]; }).map(function(b){ return { code: b.name, name: b.name }; }),
+           records: recs, realigned: 0 };
+}
+
+// ── Sysmex CS-series QC export ──
+// One row per QC result with the control, lot, assay parameter, the QC
+// file's mean/SD/CV, limits and TARGET, date, time, result and unit.
+function cvDevIsSysmexCSQC(text) {
+  return /^Instrument Nickname,Control,Control Lot No\./.test(String(text).replace(/^﻿/, ''));
+}
+
+function cvDevParseSysmexCSQC(text) {
+  var lines = String(text).replace(/^﻿/, '').split(/\r\n|\r|\n/).filter(function(l){ return l.trim() !== ''; });
+  var h = cvDevSplit(lines[0]).map(function(s){ return s.trim(); });
+  var ix = function(n){ return h.indexOf(n); };
+  var I = { nick: ix('Instrument Nickname'), ctl: ix('Control'), lot: ix('Control Lot No.'), par: ix('Assay Parameter'),
+            target: ix('Target'), up: ix('Upper Limit'), lo: ix('Lower Limit'), date: ix('Date'), time: ix('Time'),
+            res: ix('Result'), unit: ix('Units') };
+  var recs = [], tests = [];
+  for (var L = 1; L < lines.length; L++) {
+    var c = cvDevSplit(lines[L]).map(function(s){ return s.trim(); });
+    if (!c[I.par]) continue;
+    var parts = c[I.par].split('~'), name = parts[0].replace(/\s+/g, ' ').trim();
+    var unit = c[I.unit] || (parts[1] || '').replace('_', '/');
+    var label = name + (unit ? ' (' + unit + ')' : '');
+    if (tests.indexOf(label) < 0) tests.push(label);
+    var raw = c[I.res];
+    recs.push({ sampleId: c[I.ctl] + ' ' + c[I.lot], run: '', disc: '', code: label, test: label,
+                result: /^-?\d+(\.\d+)?$/.test(raw) ? parseFloat(raw) : null, raw: raw, unit: unit, alarm: '', msg: '',
+                module: c[I.nick], time: cvDevIsoTime(c[I.date] + ' ' + c[I.time]),
+                target: parseFloat(c[I.target]), upper: parseFloat(c[I.up]), lower: parseFloat(c[I.lo]) });
+  }
+  return { tests: tests.map(function(t){ return { code: t, name: t }; }), records: recs, realigned: 0,
+           instrumentOf: function(mod){ return mod; } };
+}
+
 // Registry of instrument export formats. Each parser returns
 // { tests:[{code,name}], records:[{sampleId, run, test, result, raw, unit, alarm, module, time}], realigned }
 // so every module import works unchanged for any format added here.
 var CV_DEVICE_FORMATS = [
   { name: 'Roche cobas result export (.csv)', detect: cvDevIsCobas, parse: cvDevParseCobas },
-  { name: 'Sysmex XN/XR export (_SAMPLE.csv)', detect: cvDevIsSysmexXN, parse: cvDevParseSysmexXN }
+  { name: 'Sysmex XN/XR export (_SAMPLE.csv)', detect: cvDevIsSysmexXN, parse: cvDevParseSysmexXN },
+  { name: 'Sysmex CS sample export', detect: cvDevIsSysmexCS, parse: cvDevParseSysmexCS },
+  { name: 'Sysmex CS QC export', detect: cvDevIsSysmexCSQC, parse: cvDevParseSysmexCSQC }
 ];
 
 // "ATPO0017", "atpo017", "atpo17" → "atpo17"
@@ -14220,7 +14305,7 @@ function cvDevDialog(opts, cb) {
   // Nothing to ask → answer straight away
   var onlyTest = tests.length === 1, mods0 = modulesOf(tests[0]);
   if (onlyTest && mods0.length === 1 && !opts.askRule && !opts.askInstrument) {
-    cb({ test: tests[0], module: mods0[0], rule: 'first', instrument: opts.instrument || '',
+    cb({ test: tests[0], module: mods0[0] || '—', rule: 'first', instrument: opts.instrument || '',
          records: recs.filter(function(r){ return r.test === tests[0]; }) });
     return;
   }
@@ -14275,7 +14360,7 @@ function cvDevDialog(opts, cb) {
     var out = recs.filter(function(r){ return r.test === t && (m === '*' || r.module === m); });
     var instrEl = ov.querySelector('#cvdev-instr'), ruleEl = ov.querySelector('#cvdev-rule');
     close();
-    cb({ test: t, module: m === '*' ? 'all modules' : m, rule: ruleEl ? ruleEl.value : 'first',
+    cb({ test: t, module: m === '*' ? 'all modules' : (m || '—'), rule: ruleEl ? ruleEl.value : 'first',
          instrument: instrEl ? instrEl.value.trim() : (opts.instrument || ''), records: out });
   };
 }
@@ -14439,7 +14524,7 @@ function cvDevMentorLoad(side) {
       for (var i = 0; i < n; i++) rows.push((lows[i] !== undefined ? lows[i] : '') + '\t' + (highs[i] !== undefined ? highs[i] : ''));
       var ta = document.getElementById('mentor-' + side + '-paste');
       if (ta) ta.value = rows.join('\n');
-      cvDevSetIfEmpty(side === 'ref' ? 'mentor-ref-instr' : 'mentor-new-instr', sel.instrument + (sel.module && sel.module !== 'all modules' ? ' (' + sel.module + ')' : ''));
+      cvDevSetIfEmpty(side === 'ref' ? 'mentor-ref-instr' : 'mentor-new-instr', sel.instrument + (sel.module && sel.module !== 'all modules' && sel.module !== '—' ? ' (' + sel.module + ')' : ''));
       cvDevSetUnit('mentor-unit', sel.records[0].unit);
       if (cvDevSetIfEmpty('mentor-analyte', sel.test) && typeof syncAnalyteFromSource === 'function') syncAnalyteFromSource('mentor');
       if (typeof mentor_parsePaste === 'function') mentor_parsePaste(side);
@@ -14506,7 +14591,8 @@ function cvDevIQCLoad() {
         var sd = n > 1 ? Math.sqrt(v.reduce(function(a, x){ return a + (x - m) * (x - m); }, 0) / (n - 1)) : NaN;
         var days = {}; groups[id].forEach(function(r){ days[r.time.slice(0, 10)] = 1; });
         var first = groups[id].map(function(r){ return r.time; }).sort()[0] || '', last = groups[id].map(function(r){ return r.time; }).sort().pop() || '';
-        return { id: id, n: n, mean: m, sd: sd, cv: sd / m * 100, days: Object.keys(days).length,
+        var tg = groups[id].map(function(r){ return r.target; }).filter(function(t){ return t !== undefined && !isNaN(t); });
+        return { id: id, n: n, mean: m, sd: sd, cv: sd / m * 100, days: Object.keys(days).length, target: tg.length ? tg[tg.length - 1] : NaN,
                  alarms: groups[id].filter(function(r){ return r.alarm; }).length, from: first.slice(0, 10), to: last.slice(0, 10) };
       }).filter(function(s){ return s.n >= 2; }).sort(function(a, b){ return a.mean - b.mean; });
       if (!stats.length) { alert('No control with at least 2 results for this selection.'); return; }
@@ -14524,6 +14610,7 @@ function cvDevIQCLoad() {
         var cvEl = document.getElementById('bias-iqc-cv-' + id); cvEl.value = s.cv.toFixed(2); cvEl.style.background = '#eff6ff'; cvEl.style.borderColor = '#93c5fd';
         var uEl = document.getElementById('bias-iqc-unit-' + id); if (uEl && !uEl.value) uEl.value = sel.records[0].unit;
         cvDevSetLevelTitle('bias-iqc-lv-' + id, s.id + ' (n=' + s.n + ', ' + s.days + ' days)');
+        if (!isNaN(s.target)) { var tEl = document.getElementById('bias-iqc-target-' + id); if (tEl) { tEl.value = s.target; tEl.style.background = '#eff6ff'; tEl.style.borderColor = '#93c5fd'; } }
         biasIQC_calcLevel(id);
       });
       var qual = /^(COI|S\/CO|Index)$/i.test(sel.records[0].unit);
@@ -14532,7 +14619,8 @@ function cvDevIQCLoad() {
         lines.push(cvDevEsc(s.id) + ': n=' + s.n + ', ' + s.days + ' days (' + s.from + ' – ' + s.to + '), mean ' + dd(s.mean) + ', CV ' + s.cv.toFixed(2) + '%' + (s.alarms ? ' · ' + s.alarms + ' with QC alarm (included)' : ''));
       });
       if (empty) lines.push(empty + ' result(s) without a value left out');
-      lines.push('Enter the <strong>target value</strong> for each control (kit insert / QC target).');
+      if (stats.some(function(s){ return isNaN(s.target); })) lines.push('Enter the <strong>target value</strong> for each control (kit insert / QC target).');
+      else lines.push('Target values taken from the QC file (' + stats.map(function(s){ return cvDevEsc(s.id) + ': ' + s.target; }).join(', ') + ') — check them against the assay sheet.');
       if (qual) lines.push('⚠️ Unit ' + cvDevEsc(sel.records[0].unit) + ': qualitative/semi-quantitative test — bias and CV may not be meaningful.');
       var box = document.getElementById('cvdev-iqc-status'); if (box) box.innerHTML = cvDevSummaryHTML(lines);
     });
