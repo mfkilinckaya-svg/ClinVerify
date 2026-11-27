@@ -517,7 +517,9 @@ body{font-family:'Segoe UI',Arial,sans-serif;font-size:14px;color:var(--gray-800
           <div id="bias-iqc-levels"></div>
           <div class="btn-row" style="margin-top:8px">
             <button class="btn btn-add" onclick="biasIQC_addLevel()">+ Add Level</button>
+            <button class="btn" style="background:#fff;border:1px solid #1e40af;color:#1e40af;font-size:12px;padding:5px 12px" onclick="cvDevIQCLoad()">📂 IQC instrument file</button>
           </div>
+          <div id="cvdev-iqc-status"></div>
         </div>
 
         <div class="bias-card">
@@ -619,6 +621,8 @@ body{font-family:'Segoe UI',Arial,sans-serif;font-size:14px;color:var(--gray-800
             </div>
             <div id="eqa-levels-container"></div>
             <button class="btn btn-add" onclick="eqaAddLevel()" style="margin-top:8px">+ Add Level</button>
+            <button class="btn" style="background:#fff;border:1px solid #1e40af;color:#1e40af;font-size:12px;padding:5px 12px;margin-top:8px" onclick="cvDevEQALoad()">📂 EQA instrument file</button>
+            <div id="cvdev-eqa-status"></div>
           </div>
           <!-- Z-score mode -->
           <div id="eqa-zscore-mode-section" class="hidden">
@@ -6619,7 +6623,7 @@ const ep09BodyHTML = `
         <span style="font-size:11px;color:#1e3a8a">Columns: Sample No · Analyte · Unit · Comparator Method · Candidate Method · X (Comparator) · Y (Candidate)</span>
       </div>
       <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--gray-200);padding-top:8px">
-        <span style="font-size:12px;font-weight:600;color:#334155">Instrument export (cobas .csv):</span>
+        <span style="font-size:12px;font-weight:600;color:#334155">Instrument export:</span>
         <button class="btn" style="background:#fff;border:1px solid #1e40af;color:#1e40af;font-size:12px;padding:5px 12px" onclick="cvDevEP09Load('x')">📂 Comparator (X) file</button>
         <button class="btn" style="background:#fff;border:1px solid #16a34a;color:#16a34a;font-size:12px;padding:5px 12px" onclick="cvDevEP09Load('y')">📂 Candidate (Y) file</button>
         <button class="btn btn-secondary" style="font-size:11px;padding:5px 10px" onclick="cvDevEP09Clear()">Clear files</button>
@@ -6776,7 +6780,7 @@ const mentorBodyHTML = `
             onclick="mentor_parsePaste('ref')">Import →</button>
         </div>
         <div style="display:flex;gap:8px;align-items:center;margin-top:6px">
-          <button class="btn" style="background:#fff;border:1px solid #1e40af;color:#1e40af;font-size:12px;padding:5px 12px" onclick="cvDevMentorLoad('ref')">📂 Instrument file (cobas .csv)</button>
+          <button class="btn" style="background:#fff;border:1px solid #1e40af;color:#1e40af;font-size:12px;padding:5px 12px" onclick="cvDevMentorLoad('ref')">📂 Instrument file</button>
           <span style="font-size:11px;color:var(--gray-500)">LOW/HIGH are recognised from the two samples in the file.</span>
         </div>
         <div id="cvdev-mentor-ref-status"></div>
@@ -6814,7 +6818,7 @@ const mentorBodyHTML = `
             onclick="mentor_parsePaste('new')">Import →</button>
         </div>
         <div style="display:flex;gap:8px;align-items:center;margin-top:6px">
-          <button class="btn" style="background:#fff;border:1px solid #16a34a;color:#16a34a;font-size:12px;padding:5px 12px" onclick="cvDevMentorLoad('new')">📂 Instrument file (cobas .csv)</button>
+          <button class="btn" style="background:#fff;border:1px solid #16a34a;color:#16a34a;font-size:12px;padding:5px 12px" onclick="cvDevMentorLoad('new')">📂 Instrument file</button>
           <span style="font-size:11px;color:var(--gray-500)">LOW/HIGH are recognised from the two samples in the file.</span>
         </div>
         <div id="cvdev-mentor-new-status"></div>
@@ -14080,6 +14084,13 @@ function cvDevParseCobas(text) {
   return { tests: blocks, records: recs, realigned: realigned };
 }
 
+// Registry of instrument export formats. Each parser returns
+// { tests:[{code,name}], records:[{sampleId, run, test, result, raw, unit, alarm, module, time}], realigned }
+// so every module import works unchanged for any format added here.
+var CV_DEVICE_FORMATS = [
+  { name: 'Roche cobas result export (.csv)', detect: cvDevIsCobas, parse: cvDevParseCobas }
+];
+
 // "ATPO0017", "atpo017", "atpo17" → "atpo17"
 function cvDevNormId(id) {
   var s = String(id || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -14107,12 +14118,14 @@ function cvDevPickFile(cb) {
     var reader = new FileReader();
     reader.onload = function(e){
       var text = e.target.result;
-      if (!cvDevIsCobas(text)) {
-        alert('This file is not a recognised instrument export.\n\nSupported: Roche cobas result export (.csv) with the columns Discrimination, Run, Sample_Type, … Result, Unit, Data_Alarm, AU/Module.\n\nFor other files use the template upload or paste.');
+      var fmt = CV_DEVICE_FORMATS.find(function(F){ return F.detect(text, file.name); });
+      if (!fmt) {
+        alert('This file is not a recognised instrument export.\n\nSupported formats: ' + CV_DEVICE_FORMATS.map(function(F){ return F.name; }).join(', ') +
+              '.\n\nFor other files use the template upload or paste.');
         return;
       }
       var parsed;
-      try { parsed = cvDevParseCobas(text); } catch (err) { alert('Could not read the file: ' + err.message); return; }
+      try { parsed = fmt.parse(text); parsed.format = fmt.name; } catch (err) { alert('Could not read the file: ' + err.message); return; }
       if (!parsed.records.length) { alert('The file contains no results.'); return; }
       cb(parsed, file);
     };
@@ -14380,6 +14393,102 @@ function cvDevInterLoad(target) {   // target: 'ref' or instrument id
         }
       }
       cvDevInterApply();
+    });
+  });
+}
+
+// ════════════ IQC — routine QC export: mean and CV per control ════════════
+function cvDevSetLevelTitle(cardId, text) {
+  var card = document.getElementById(cardId);
+  var t = card && card.firstElementChild && card.firstElementChild.firstElementChild;
+  if (t) t.textContent = t.textContent.replace(/\s+—.*$/, '') + ' — ' + text;
+}
+
+function cvDevIQCLoad() {
+  cvDevPickFile(function(parsed, file){
+    var guess = cvDevGuessInstrument(file.name);
+    cvDevDialog({ title: 'IQC file (routine QC export)', parsed: parsed, fileName: file.name,
+                  askInstrument: true, instrument: guess }, function(sel){
+      var groups = {}, order = [], flagged = 0, empty = 0;
+      sel.records.forEach(function(r){
+        if (r.result === null) { empty++; return; }
+        if (r.alarm) flagged++;
+        if (!groups[r.sampleId]) { groups[r.sampleId] = []; order.push(r.sampleId); }
+        groups[r.sampleId].push(r);
+      });
+      var stats = order.map(function(id){
+        var v = groups[id].map(function(r){ return r.result; }), n = v.length;
+        var m = v.reduce(function(a, b){ return a + b; }, 0) / n;
+        var sd = n > 1 ? Math.sqrt(v.reduce(function(a, x){ return a + (x - m) * (x - m); }, 0) / (n - 1)) : NaN;
+        var days = {}; groups[id].forEach(function(r){ days[r.time.slice(0, 10)] = 1; });
+        var first = groups[id].map(function(r){ return r.time; }).sort()[0] || '', last = groups[id].map(function(r){ return r.time; }).sort().pop() || '';
+        return { id: id, n: n, mean: m, sd: sd, cv: sd / m * 100, days: Object.keys(days).length,
+                 alarms: groups[id].filter(function(r){ return r.alarm; }).length, from: first.slice(0, 10), to: last.slice(0, 10) };
+      }).filter(function(s){ return s.n >= 2; }).sort(function(a, b){ return a.mean - b.mean; });
+      if (!stats.length) { alert('No control with at least 2 results for this selection.'); return; }
+      // Replace the level cards with one card per control
+      biasIQC_levels.slice().forEach(function(id){ biasIQC_removeLevel(id); });
+      biasIQC_levelCount = 0;
+      var dd = function(x){ var s = String(sel.records.find(function(r){ return r.result !== null; }).raw); var k = (s.split('.')[1] || '').length; return x.toFixed(k + 1); };
+      if (cvDevSetIfEmpty('bias-iqc-analyte', sel.test) && typeof biasIQC_updateEFLM === 'function') biasIQC_updateEFLM();
+      cvDevSetIfEmpty('bias-iqc-unit', sel.records[0].unit);
+      cvDevSetIfEmpty('bias-iqc-instrument', [sel.instrument, sel.module].filter(Boolean).join(' '));
+      stats.forEach(function(s){
+        biasIQC_addLevel();
+        var id = biasIQC_levelCount;
+        document.getElementById('bias-iqc-mean-' + id).value = dd(s.mean);
+        var cvEl = document.getElementById('bias-iqc-cv-' + id); cvEl.value = s.cv.toFixed(2); cvEl.style.background = '#eff6ff'; cvEl.style.borderColor = '#93c5fd';
+        var uEl = document.getElementById('bias-iqc-unit-' + id); if (uEl && !uEl.value) uEl.value = sel.records[0].unit;
+        cvDevSetLevelTitle('bias-iqc-lv-' + id, s.id + ' (n=' + s.n + ', ' + s.days + ' days)');
+        biasIQC_calcLevel(id);
+      });
+      var qual = /^(COI|S\/CO|Index)$/i.test(sel.records[0].unit);
+      var lines = ['<strong>' + cvDevEsc((sel.instrument || '?') + ' · ' + sel.test + ' · ' + sel.module + ' · ' + file.name) + '</strong>'];
+      stats.forEach(function(s){
+        lines.push(cvDevEsc(s.id) + ': n=' + s.n + ', ' + s.days + ' days (' + s.from + ' – ' + s.to + '), mean ' + dd(s.mean) + ', CV ' + s.cv.toFixed(2) + '%' + (s.alarms ? ' · ' + s.alarms + ' with QC alarm (included)' : ''));
+      });
+      if (empty) lines.push(empty + ' result(s) without a value left out');
+      lines.push('Enter the <strong>target value</strong> for each control (kit insert / QC target).');
+      if (qual) lines.push('⚠️ Unit ' + cvDevEsc(sel.records[0].unit) + ': qualitative/semi-quantitative test — bias and CV may not be meaningful.');
+      var box = document.getElementById('cvdev-iqc-status'); if (box) box.innerHTML = cvDevSummaryHTML(lines);
+    });
+  });
+}
+
+// ════════════ EQA — EKV results: one level per EQA sample ════════════
+function cvDevEQALoad() {
+  cvDevPickFile(function(parsed, file){
+    var guess = cvDevGuessInstrument(file.name);
+    cvDevDialog({ title: 'EQA file (results sent to the EQA scheme)', parsed: parsed, fileName: file.name,
+                  askInstrument: true, instrument: guess }, function(sel){
+      var groups = {}, order = [], skipped = [];
+      sel.records.forEach(function(r){
+        if (r.result === null || cvDevCensored(r)) { skipped.push(r.sampleId + (r.alarm ? ' (' + r.alarm + ')' : '')); return; }
+        if (!groups[r.sampleId]) { groups[r.sampleId] = []; order.push(r.sampleId); }
+        groups[r.sampleId].push(r);
+      });
+      if (!order.length) { alert('No usable results for this selection.'); return; }
+      if (typeof eqaSetEvalMode === 'function') eqaSetEvalMode('bias');
+      eqaLevels.slice().forEach(function(id){ eqaRemoveLevel(id); });
+      eqaLevelCount = 0;
+      if (cvDevSetIfEmpty('eqa-analyte', sel.test) && typeof biasEQA_onAnalyteChange === 'function') biasEQA_onAnalyteChange();
+      cvDevSetIfEmpty('eqa-unit', sel.records[0].unit);
+      var lines = ['<strong>' + cvDevEsc((sel.instrument || '?') + ' · ' + sel.test + ' · ' + sel.module + ' · ' + file.name) + '</strong>'];
+      order.forEach(function(sid){
+        eqaAddLevel();
+        var id = eqaLevelCount, g = groups[sid].sort(function(a, b){ return a.time < b.time ? -1 : 1; });
+        var nEl = document.getElementById('eqa-n-' + id); if (nEl) nEl.value = g.length;
+        eqaBuildInputs(id);
+        g.forEach(function(r, i){ var el = document.getElementById('eqa-lv' + id + '-m' + (i + 1)); if (el) el.value = r.result; });
+        cvDevSetLevelTitle('eqa-lv-' + id, sid);
+        eqaCalcLevel(id);
+        var al = g.filter(function(r){ return r.alarm; }).map(function(r){ return r.alarm; });
+        lines.push(cvDevEsc(sid) + ': ' + g.map(function(r){ return r.raw; }).join(' / ') + ' ' + cvDevEsc(g[0].unit) +
+                   (al.length ? ' · alarm: ' + cvDevEsc(al.join(', ')) : ''));
+      });
+      if (skipped.length) lines.push('Left out (no value or outside measuring range): ' + cvDevEsc(skipped.join(', ')));
+      lines.push('Enter the <strong>assigned value</strong> for each sample from the EQA report.');
+      var box = document.getElementById('cvdev-eqa-status'); if (box) box.innerHTML = cvDevSummaryHTML(lines);
     });
   });
 }

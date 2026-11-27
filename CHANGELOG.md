@@ -3,6 +3,32 @@
 All notable changes to ClinVerify are recorded here. Versions follow semantic
 versioning. Each release is archived on Zenodo and carries its own version DOI.
 
+## [Unreleased] — branch `device-import`
+
+Instrument export files can be loaded directly into the modules, as in
+Validation Manager. Calculation code is unchanged: the readers only supply
+the values that would otherwise be pasted.
+
+### Added
+
+- **Instrument file buttons** in EP09 (comparator X and candidate Y files),
+  Mentor (one file per instrument; LOW/HIGH recognised from the two
+  samples), Inter-Instrument (one file per instrument), Bias – IQC (mean
+  and CV per control from a routine QC export) and Bias – EQA (one level
+  per EQA sample, replicates filled in).
+- Samples in separate files are paired by sample ID, ignoring case and
+  leading zeros (`ATPO0017` = `atpo017`). Results without a value or
+  outside the measuring range (`<Test`, `>Test`) are left out and listed.
+  When a sample was measured more than once, the first valid result is
+  used by default; the mean can be chosen instead.
+- A warning appears when two paired files correlate poorly (r < 0.8),
+  which usually means they hold different samples.
+- Format registry (`CV_DEVICE_FORMATS`). First format: Roche cobas result
+  export (`AU` or `Module` column). ISE rows whose EMF values carry an
+  unquoted decimal comma are re-aligned.
+- Instrument names are suggested from the file name (`CV_INSTRUMENT_HINTS`:
+  Ludvik, Solan) and can be edited in the import dialog.
+
 ## [1.2.2] — 2026-09-29
 
 Corrects the biological variation lookup. Results produced with 1.2.1 for the
