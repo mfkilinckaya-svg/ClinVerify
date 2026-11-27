@@ -14290,7 +14290,7 @@ function cvDevEP09Render() {
     if (common.length >= 3) {
       var xs = common.map(function(k){ return X.map[k]; }), ys = common.map(function(k){ return Y.map[k]; });
       var r = cvDevPearson(xs, ys);
-      if (r < 0.8) notes.push('⚠️ Correlation between the two files is low (r = ' + r.toFixed(2) + '). Check that both files contain the same samples.');
+      if (r < 0.8) notes.push('<span style="color:#b91c1c;font-weight:600">⚠️ Correlation between the two files is low (r = ' + r.toFixed(2) + '). The two files probably do not contain the same samples — check that both come from the same comparison.</span>');
     }
     lines = lines.concat(notes);
     if (common.length >= 5) {
@@ -14513,6 +14513,12 @@ function cvDevInterApply() {
     });
     R.per.excluded.forEach(function(e){ lines.push('Excluded ' + cvDevEsc(e.id) + ' (reference): ' + cvDevEsc(e.reason)); });
     lines.push('<strong>Samples used:</strong> ' + common.length + ' (present in every loaded file)');
+    if (common.length >= 3) ids.forEach(function(id){
+      var d = cvDevInter.inst[id];
+      var r = cvDevPearson(common.map(function(k){ return R.per.map[k]; }), common.map(function(k){ return d.per.map[k]; }));
+      if (r < 0.8) lines.push('<span style="color:#b91c1c;font-weight:600">⚠️ ' + cvDevEsc(d.instrument || 'Candidate') + ' vs reference: correlation is low (r = ' + r.toFixed(2) +
+        '). The two files probably do not contain the same samples — check that both come from the same comparison.</span>');
+    });
     if (common.length >= 2) {
       var rta = document.getElementById('inter-ref-paste');
       if (rta) { rta.value = common.map(function(k){ return R.per.map[k]; }).join('\n'); inter_importRef(); }
