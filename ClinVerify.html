@@ -6618,6 +6618,14 @@ const ep09BodyHTML = `
         <button class="btn" style="background:#1e40af;color:#fff;font-size:12px;padding:6px 12px" onclick="cvUploadEP09()">📤 Upload Excel / CSV</button>
         <span style="font-size:11px;color:#1e3a8a">Columns: Sample No · Analyte · Unit · Comparator Method · Candidate Method · X (Comparator) · Y (Candidate)</span>
       </div>
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--gray-200);padding-top:8px">
+        <span style="font-size:12px;font-weight:600;color:#334155">Instrument export (cobas .csv):</span>
+        <button class="btn" style="background:#fff;border:1px solid #1e40af;color:#1e40af;font-size:12px;padding:5px 12px" onclick="cvDevEP09Load('x')">📂 Comparator (X) file</button>
+        <button class="btn" style="background:#fff;border:1px solid #16a34a;color:#16a34a;font-size:12px;padding:5px 12px" onclick="cvDevEP09Load('y')">📂 Candidate (Y) file</button>
+        <button class="btn btn-secondary" style="font-size:11px;padding:5px 10px" onclick="cvDevEP09Clear()">Clear files</button>
+        <span style="font-size:11px;color:#64748b">Samples are paired by sample ID.</span>
+      </div>
+      <div id="cvdev-ep09-status"></div>
     </div>
 
     <!-- MANUAL TAB -->
@@ -6767,6 +6775,11 @@ const mentorBodyHTML = `
           <button class="btn btn-primary" style="white-space:nowrap;padding:6px 14px"
             onclick="mentor_parsePaste('ref')">Import →</button>
         </div>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:6px">
+          <button class="btn" style="background:#fff;border:1px solid #1e40af;color:#1e40af;font-size:12px;padding:5px 12px" onclick="cvDevMentorLoad('ref')">📂 Instrument file (cobas .csv)</button>
+          <span style="font-size:11px;color:var(--gray-500)">LOW/HIGH are recognised from the two samples in the file.</span>
+        </div>
+        <div id="cvdev-mentor-ref-status"></div>
       </div>
       <div style="display:flex;flex-direction:column;gap:10px">
         <div>
@@ -6800,6 +6813,11 @@ const mentorBodyHTML = `
           <button class="btn btn-primary" style="white-space:nowrap;padding:6px 14px;background:#16a34a;border-color:#16a34a"
             onclick="mentor_parsePaste('new')">Import →</button>
         </div>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:6px">
+          <button class="btn" style="background:#fff;border:1px solid #16a34a;color:#16a34a;font-size:12px;padding:5px 12px" onclick="cvDevMentorLoad('new')">📂 Instrument file (cobas .csv)</button>
+          <span style="font-size:11px;color:var(--gray-500)">LOW/HIGH are recognised from the two samples in the file.</span>
+        </div>
+        <div id="cvdev-mentor-new-status"></div>
       </div>
       <div style="display:flex;flex-direction:column;gap:10px">
         <div>
@@ -9731,6 +9749,7 @@ function ep09_loadDemo() {
 }
 
 function ep09_clearAll() {
+  if (typeof cvDevEP09Clear === 'function') cvDevEP09Clear();
   ep09_EP09_DATA = [];
   const pa = document.getElementById('ep09-paste-area'); if(pa) pa.value = '';
   const mw = document.getElementById('ep09-manual-wrap'); if(mw) mw.innerHTML = '';
@@ -10640,6 +10659,7 @@ function mentor_loadDemo(dataset) {
 }
 
 function mentor_clearAll() {
+  ['ref','new'].forEach(function(sd){ var _b = document.getElementById('cvdev-mentor-'+sd+'-status'); if (_b) _b.innerHTML = ''; });
   ['ref-low','ref-high','new-low','new-high'].forEach(key => {
     const n = mentor_nForKey(key);
     for (let i=1; i<=n; i++) {
@@ -11274,6 +11294,8 @@ function inter_renderInstruments() {
       <div style="display:flex;flex-direction:column;gap:6px">
         <button class="btn btn-primary" style="padding:5px 12px;white-space:nowrap"
           onclick="inter_importRef()">Import →</button>
+        <button class="btn" style="background:#fff;border:1px solid #1e40af;color:#1e40af;padding:5px 12px;white-space:nowrap;font-size:11px"
+          onclick="cvDevInterLoad('ref')">📂 File</button>
         <button class="btn btn-secondary" style="padding:5px 12px;white-space:nowrap;font-size:11px"
           onclick="inter_clearRef()">Clear</button>
       </div>
@@ -11304,6 +11326,8 @@ function inter_renderInstruments() {
       <div style="display:flex;flex-direction:column;gap:6px">
         <button class="btn btn-primary" style="padding:5px 12px;white-space:nowrap;background:#16a34a;border-color:#16a34a"
           onclick="inter_importInst(${inst.id})">Import →</button>
+        <button class="btn" style="background:#fff;border:1px solid #16a34a;color:#16a34a;padding:5px 12px;white-space:nowrap;font-size:11px"
+          onclick="cvDevInterLoad(${inst.id})">📂 File</button>
         <button class="btn btn-secondary" style="padding:5px 12px;white-space:nowrap;font-size:11px"
           onclick="inter_clearInst(${inst.id})">Clear</button>
       </div>
@@ -11805,6 +11829,7 @@ function initInterPanel_body() {
         Paste one value per row from Excel. Sample count may differ between instruments — analysis uses the minimum n.
       </div>
       <div id="inter-instruments-wrap"></div>
+      <div id="cvdev-inter-status"></div>
       <div class="btn-row" style="margin-top:10px">
         <button class="btn btn-secondary" onclick="inter_addInstrument()">+ Add Candidate Instrument</button>
         
@@ -11880,6 +11905,7 @@ function inter_clearData() {
 }
 
 function inter_clearAll() {
+  if (typeof cvDevInter !== 'undefined') { cvDevInter = { ref: null, inst: {} }; var _ds = document.getElementById('cvdev-inter-status'); if (_ds) _ds.innerHTML = ''; }
   interRefData = [];
   interInstruments = [];
   interNextId = 1;
@@ -13939,6 +13965,458 @@ function cvUploadMentor() {
     if (typeof showToast==='function') showToast(msg); else alert(msg);
   });
 }
+</script>
+
+<script>
+// ════════════════════════════════════════════════════════════
+// INSTRUMENT FILE IMPORT — Roche cobas result export (.csv)
+// Reads the raw export that the analyser writes (cobas pro / c 703 /
+// e 801 / ISE; "AU" or "Module" column) and hands the values to the
+// module's existing paste/import path. No calculation code is touched:
+// the reader only produces the numbers the user would otherwise paste.
+// ════════════════════════════════════════════════════════════
+
+// File-name hints for instrument names. Extend as needed.
+var CV_INSTRUMENT_HINTS = [
+  { re: /(^|[^a-z])lud(vik)?/i, name: 'Ludvik' },
+  { re: /(^|[^a-z])sol(an)?/i,  name: 'Solan' }
+];
+
+// ── CSV line split (comma, double quotes) ──
+function cvDevSplit(line) {
+  var out = [], cur = '', inQ = false;
+  for (var i = 0; i < line.length; i++) {
+    var ch = line[i];
+    if (inQ) {
+      if (ch === '"') { if (line[i+1] === '"') { cur += '"'; i++; } else inQ = false; }
+      else cur += ch;
+    } else if (ch === '"') inQ = true;
+    else if (ch === ',') { out.push(cur); cur = ''; }
+    else cur += ch;
+  }
+  out.push(cur);
+  return out;
+}
+
+function cvDevIsNum(s) { return /^-?\d+(\.\d+)?$/.test(String(s).trim()); }
+
+// Is this text a cobas result export?
+function cvDevIsCobas(text) {
+  var lines = String(text).replace(/^﻿/, '').split(/\r\n|\r|\n/);
+  return lines.length > 2 && /^Discrimination,Run,Sample_Type/.test(lines[1] || '');
+}
+
+// Parse a cobas export into flat records.
+// Each test occupies a block of W columns (Result, Unit, Data_Alarm,
+// Result_Message, Sample_Volume, AU|Module, Sampling_Date_Time,
+// Reagent_Priority, EMF1-3). ISE rows can carry EMF values with a decimal
+// comma written without quotes ("-31,6"), which adds columns; such rows
+// are walked block by block and re-aligned.
+function cvDevParseCobas(text) {
+  var lines = String(text).replace(/^﻿/, '').split(/\r\n|\r|\n/).filter(function(l){ return l.trim() !== ''; });
+  if (lines.length < 2) throw new Error('File has no data rows.');
+  var h0 = cvDevSplit(lines[0]), h1 = cvDevSplit(lines[1]);
+  var base = h1.indexOf('Result');
+  if (base < 0) throw new Error('No "Result" column found.');
+  var nextRes = h1.indexOf('Result', base + 1);
+  var W = nextRes > 0 ? nextRes - base : h1.length - base;
+  var fld = h1.slice(base, base + W);
+  var f = function(name){ return fld.indexOf(name); };
+  var oRes = f('Result'), oUnit = f('Unit'), oAlarm = f('Data_Alarm'), oMsg = f('Result_Message');
+  var oMod = f('AU') >= 0 ? f('AU') : f('Module');
+  var oTime = f('Sampling_Date_Time'), oEmf = f('EMF1');
+  var nEmf = oEmf >= 0 ? W - oEmf : 0;
+  var meta = function(name){ return h1.indexOf(name); };
+  var iSid = meta('Sample_ID'), iRun = meta('Run'), iDisc = meta('Discrimination');
+
+  var blocks = [];
+  for (var i = base; i < h0.length; i++) {
+    if (/^\d+$/.test(String(h0[i]).trim())) blocks.push({ code: h0[i].trim(), name: String(h0[i+1] || '').trim() });
+  }
+  if (!blocks.length) throw new Error('No test columns found.');
+  var expectLen = base + blocks.length * W;
+
+  var recs = [], realigned = 0;
+  for (var L = 2; L < lines.length; L++) {
+    var c = cvDevSplit(lines[L]);
+    var starts = [];
+    if (c.length <= expectLen + 1) {
+      for (var b = 0; b < blocks.length; b++) starts.push(base + b * W);
+    } else {
+      // Walk blocks; each EMF field may occupy 1 or 2 cells.
+      realigned++;
+      var p = base;
+      for (var b2 = 0; b2 < blocks.length; b2++) {
+        starts.push(p);
+        var fixed = oEmf >= 0 ? oEmf : W;
+        if (b2 === blocks.length - 1) break;
+        var chosen = fixed + nEmf;
+        for (var k = nEmf; k <= 2 * nEmf; k++) {
+          var q = p + fixed + k;
+          var res = c[q] === undefined ? '' : c[q].trim();
+          var unit = c[q + oUnit] === undefined ? '' : c[q + oUnit].trim();
+          if ((res === '' || cvDevIsNum(res)) && !cvDevIsNum(unit)) { chosen = fixed + k; break; }
+        }
+        p += chosen;
+      }
+    }
+    for (var b3 = 0; b3 < blocks.length; b3++) {
+      var s = starts[b3];
+      var raw = (c[s + oRes] || '').trim();
+      var unitV = (c[s + oUnit] || '').trim();
+      var alarm = (c[s + oAlarm] || '').trim();
+      var msg = oMsg >= 0 ? (c[s + oMsg] || '').trim() : '';
+      var mod = oMod >= 0 ? (c[s + oMod] || '').trim() : '';
+      var time = oTime >= 0 ? (c[s + oTime] || '').trim() : '';
+      if (raw === '' && alarm === '' && unitV === '') continue;   // test not requested for this sample
+      var num = /^-?\d+([.,]\d+)?$/.test(raw) ? parseFloat(raw.replace(',', '.')) : null;
+      recs.push({
+        sampleId: (c[iSid] || '').trim(), run: (c[iRun] || '').trim(), disc: (c[iDisc] || '').trim(),
+        code: blocks[b3].code, test: blocks[b3].name,
+        result: num, raw: raw, unit: unitV, alarm: alarm, msg: msg, module: mod, time: time
+      });
+    }
+  }
+  return { tests: blocks, records: recs, realigned: realigned };
+}
+
+// "ATPO0017", "atpo017", "atpo17" → "atpo17"
+function cvDevNormId(id) {
+  var s = String(id || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  return s.replace(/0*(\d+)$/, function(m, d){ return String(parseInt(d, 10)); });
+}
+
+function cvDevGuessInstrument(fileName) {
+  var n = String(fileName || '').replace(/^.*[\\/]/, '');
+  for (var i = 0; i < CV_INSTRUMENT_HINTS.length; i++) if (CV_INSTRUMENT_HINTS[i].re.test(n)) return CV_INSTRUMENT_HINTS[i].name;
+  return '';
+}
+
+// Censored results: below/above the measuring range.
+function cvDevCensored(r) { return /^(<|>)Test$/i.test(r.alarm); }
+
+function cvDevEsc(s) { return String(s).replace(/[&<>"]/g, function(ch){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]; }); }
+
+// ── Read a file chosen by the user and parse it ──
+function cvDevPickFile(cb) {
+  var input = document.createElement('input');
+  input.type = 'file'; input.accept = '.csv,.txt';
+  input.onchange = function(){
+    var file = input.files && input.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function(e){
+      var text = e.target.result;
+      if (!cvDevIsCobas(text)) {
+        alert('This file is not a recognised instrument export.\n\nSupported: Roche cobas result export (.csv) with the columns Discrimination, Run, Sample_Type, … Result, Unit, Data_Alarm, AU/Module.\n\nFor other files use the template upload or paste.');
+        return;
+      }
+      var parsed;
+      try { parsed = cvDevParseCobas(text); } catch (err) { alert('Could not read the file: ' + err.message); return; }
+      if (!parsed.records.length) { alert('The file contains no results.'); return; }
+      cb(parsed, file);
+    };
+    reader.onerror = function(){ alert('Could not read the file.'); };
+    reader.readAsText(file);
+  };
+  input.click();
+}
+
+// ── Choice dialog: test, module, replicate rule ──
+// opts: { title, parsed, fileName, askRule, askInstrument, instrument }
+// cb({ test, module, rule, instrument, records })
+function cvDevDialog(opts, cb) {
+  var recs = opts.parsed.records;
+  var tests = [];
+  recs.forEach(function(r){ if (tests.indexOf(r.test) < 0) tests.push(r.test); });
+  var modulesOf = function(t){
+    var m = [];
+    recs.forEach(function(r){ if (r.test === t && m.indexOf(r.module) < 0) m.push(r.module); });
+    return m;
+  };
+  // Nothing to ask → answer straight away
+  var onlyTest = tests.length === 1, mods0 = modulesOf(tests[0]);
+  if (onlyTest && mods0.length === 1 && !opts.askRule && !opts.askInstrument) {
+    cb({ test: tests[0], module: mods0[0], rule: 'first', instrument: opts.instrument || '',
+         records: recs.filter(function(r){ return r.test === tests[0]; }) });
+    return;
+  }
+  var ov = document.createElement('div');
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:9999;display:flex;align-items:center;justify-content:center';
+  var tOpts = tests.map(function(t){
+    var n = recs.filter(function(r){ return r.test === t; }).length;
+    return '<option value="' + cvDevEsc(t) + '">' + cvDevEsc(t) + ' (' + n + ')</option>';
+  }).join('');
+  ov.innerHTML =
+    '<div style="background:#fff;border-radius:10px;padding:20px 22px;width:min(460px,92vw);box-shadow:0 10px 30px rgba(0,0,0,.2);font-size:13px">' +
+      '<div style="font-weight:700;font-size:15px;margin-bottom:4px">' + cvDevEsc(opts.title || 'Instrument file') + '</div>' +
+      '<div style="color:#64748b;font-size:12px;margin-bottom:14px">' + cvDevEsc(opts.fileName || '') + '</div>' +
+      (opts.askInstrument ? '<label style="display:block;font-weight:600;margin-bottom:4px">Instrument name</label>' +
+        '<input id="cvdev-instr" type="text" value="' + cvDevEsc(opts.instrument || '') + '" placeholder="e.g. Ludvik" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;margin-bottom:12px">' : '') +
+      '<label style="display:block;font-weight:600;margin-bottom:4px">Test</label>' +
+      '<select id="cvdev-test" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;margin-bottom:12px">' + tOpts + '</select>' +
+      '<label style="display:block;font-weight:600;margin-bottom:4px">Analyser module</label>' +
+      '<select id="cvdev-mod" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;margin-bottom:12px"></select>' +
+      (opts.askRule ? '<label style="display:block;font-weight:600;margin-bottom:4px">Sample measured more than once</label>' +
+        '<select id="cvdev-rule" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;margin-bottom:12px">' +
+        '<option value="first">Use the first valid result (earliest)</option>' +
+        '<option value="mean">Use the mean of all valid results</option></select>' : '') +
+      '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px">' +
+        '<button id="cvdev-cancel" class="btn btn-secondary" style="padding:6px 14px">Cancel</button>' +
+        '<button id="cvdev-ok" class="btn btn-primary" style="padding:6px 14px">Import</button>' +
+      '</div>' +
+    '</div>';
+  document.body.appendChild(ov);
+  var selT = ov.querySelector('#cvdev-test'), selM = ov.querySelector('#cvdev-mod');
+  var fillMods = function(){
+    var ms = modulesOf(selT.value);
+    selM.innerHTML = (ms.length > 1 ? '<option value="*">All modules together</option>' : '') +
+      ms.map(function(m){
+        var n = recs.filter(function(r){ return r.test === selT.value && r.module === m; }).length;
+        return '<option value="' + cvDevEsc(m) + '">' + cvDevEsc(m || '(not stated)') + ' (' + n + ')</option>';
+      }).join('');
+    if (ms.length > 1) selM.selectedIndex = 1;
+  };
+  selT.onchange = fillMods; fillMods();
+  var close = function(){ ov.remove(); };
+  ov.querySelector('#cvdev-cancel').onclick = close;
+  ov.querySelector('#cvdev-ok').onclick = function(){
+    var t = selT.value, m = selM.value;
+    var out = recs.filter(function(r){ return r.test === t && (m === '*' || r.module === m); });
+    var instrEl = ov.querySelector('#cvdev-instr'), ruleEl = ov.querySelector('#cvdev-rule');
+    close();
+    cb({ test: t, module: m === '*' ? 'all modules' : m, rule: ruleEl ? ruleEl.value : 'first',
+         instrument: instrEl ? instrEl.value.trim() : (opts.instrument || ''), records: out });
+  };
+}
+
+// Reduce records to one value per sample.
+// Returns { map: {normId: value}, order: [normId…], labels: {normId: sampleId}, excluded: [{id, reason}] }
+function cvDevPerSample(records, rule) {
+  var groups = {}, order = [], labels = {}, excluded = [];
+  records.forEach(function(r){
+    var k = cvDevNormId(r.sampleId);
+    if (!k) return;
+    if (!groups[k]) { groups[k] = []; order.push(k); labels[k] = r.sampleId; }
+    groups[k].push(r);
+  });
+  var map = {};
+  order.forEach(function(k){
+    var g = groups[k].slice().sort(function(a, b){ return a.time < b.time ? -1 : a.time > b.time ? 1 : 0; });
+    var ok = g.filter(function(r){ return r.result !== null && !cvDevCensored(r); });
+    if (!ok.length) {
+      var why = g.some(cvDevCensored) ? 'outside measuring range (' + g.filter(cvDevCensored)[0].alarm + ')'
+              : 'no result' + (g[0].alarm ? ' (' + g[0].alarm + ')' : '');
+      excluded.push({ id: labels[k], reason: why });
+      return;
+    }
+    map[k] = rule === 'mean' ? ok.reduce(function(s, r){ return s + r.result; }, 0) / ok.length : ok[0].result;
+  });
+  return { map: map, order: order.filter(function(k){ return k in map; }), labels: labels, excluded: excluded };
+}
+
+function cvDevNaturalSort(a, b) {
+  var ra = /^(.*?)(\d+)$/.exec(a), rb = /^(.*?)(\d+)$/.exec(b);
+  if (ra && rb && ra[1] === rb[1]) return parseInt(ra[2], 10) - parseInt(rb[2], 10);
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function cvDevSetIfEmpty(id, val) {
+  var el = document.getElementById(id);
+  if (el && !el.value && val) { el.value = val; return true; }
+  return false;
+}
+
+function cvDevSummaryHTML(lines) {
+  return '<div style="margin-top:8px;padding:8px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;font-size:11px;line-height:1.6;color:#334155">' + lines.join('<br>') + '</div>';
+}
+
+function cvDevFileBtn(label, onclick, color) {
+  color = color || '#1e40af';
+  return '<button class="btn" style="background:#fff;border:1px solid ' + color + ';color:' + color + ';font-size:12px;padding:5px 12px;white-space:nowrap" onclick="' + onclick + '">📂 ' + label + '</button>';
+}
+
+// ════════════ EP09 — comparator (X) file + candidate (Y) file ════════════
+var cvDevEP09 = { x: null, y: null };
+
+function cvDevEP09Load(side) {
+  cvDevPickFile(function(parsed, file){
+    var guess = cvDevGuessInstrument(file.name);
+    cvDevDialog({ title: side === 'x' ? 'Comparator (X) file' : 'Candidate (Y) file', parsed: parsed,
+                  fileName: file.name, askRule: true, askInstrument: true, instrument: guess }, function(sel){
+      if (!sel.records.length) { alert('No results for this selection.'); return; }
+      sel.fileName = file.name;
+      sel.realigned = parsed.realigned;
+      cvDevEP09[side] = sel;
+      cvDevEP09Render();
+    });
+  });
+}
+
+function cvDevEP09Render() {
+  var box = document.getElementById('cvdev-ep09-status');
+  var s = cvDevEP09, lines = [];
+  ['x', 'y'].forEach(function(side){
+    var d = s[side];
+    lines.push('<strong>' + (side === 'x' ? 'X (comparator)' : 'Y (candidate)') + ':</strong> ' +
+      (d ? cvDevEsc((d.instrument || '?') + ' · ' + d.test + ' · ' + d.module + ' · ' + d.fileName) : '<span style="color:#94a3b8">no file yet</span>'));
+  });
+  if (s.x && s.y) {
+    var X = cvDevPerSample(s.x.records, s.x.rule), Y = cvDevPerSample(s.y.records, s.y.rule);
+    var common = X.order.filter(function(k){ return k in Y.map; }).sort(cvDevNaturalSort);
+    var onlyX = X.order.filter(function(k){ return !(k in Y.map); });
+    var onlyY = Y.order.filter(function(k){ return !(k in X.map); });
+    var notes = [];
+    if (s.x.test !== s.y.test) notes.push('⚠️ Different tests: ' + cvDevEsc(s.x.test) + ' vs ' + cvDevEsc(s.y.test));
+    var ux = s.x.records[0].unit, uy = s.y.records[0].unit;
+    if (ux !== uy) notes.push('⚠️ Different units: ' + cvDevEsc(ux) + ' vs ' + cvDevEsc(uy));
+    lines.push('<strong>Paired:</strong> ' + common.length + ' samples (rule X: ' + (s.x.rule === 'mean' ? 'mean' : 'first result') + ', Y: ' + (s.y.rule === 'mean' ? 'mean' : 'first result') + ')');
+    X.excluded.concat(Y.excluded).forEach(function(e){ lines.push('Excluded ' + cvDevEsc(e.id) + ': ' + cvDevEsc(e.reason)); });
+    if (onlyX.length) lines.push('Only in X file: ' + onlyX.map(function(k){ return cvDevEsc(X.labels[k]); }).join(', '));
+    if (onlyY.length) lines.push('Only in Y file: ' + onlyY.map(function(k){ return cvDevEsc(Y.labels[k]); }).join(', '));
+    if (common.length >= 3) {
+      var xs = common.map(function(k){ return X.map[k]; }), ys = common.map(function(k){ return Y.map[k]; });
+      var r = cvDevPearson(xs, ys);
+      if (r < 0.8) notes.push('⚠️ Correlation between the two files is low (r = ' + r.toFixed(2) + '). Check that both files contain the same samples.');
+    }
+    lines = lines.concat(notes);
+    if (common.length >= 5) {
+      var ta = document.getElementById('ep09-paste-area');
+      if (ta) ta.value = common.map(function(k){ return X.map[k] + '\t' + Y.map[k]; }).join('\n');
+      cvDevSetIfEmpty('ep09-comparator', s.x.instrument);
+      cvDevSetIfEmpty('ep09-candidate', s.y.instrument);
+      cvDevSetIfEmpty('ep09-unit', s.x.records[0].unit);
+      if (cvDevSetIfEmpty('ep09-analyte', s.x.test) && typeof ep09_onAnalyteInput === 'function') ep09_onAnalyteInput();
+      if (typeof ep09_importPaste === 'function') ep09_importPaste();
+    } else {
+      lines.push('⚠️ Fewer than 5 pairs — nothing imported.');
+    }
+  }
+  if (box) box.innerHTML = cvDevSummaryHTML(lines);
+}
+
+function cvDevPearson(x, y) {
+  var n = x.length, mx = 0, my = 0;
+  for (var i = 0; i < n; i++) { mx += x[i]; my += y[i]; }
+  mx /= n; my /= n;
+  var sxy = 0, sxx = 0, syy = 0;
+  for (var j = 0; j < n; j++) { sxy += (x[j]-mx)*(y[j]-my); sxx += (x[j]-mx)*(x[j]-mx); syy += (y[j]-my)*(y[j]-my); }
+  return sxx && syy ? sxy / Math.sqrt(sxx * syy) : 0;
+}
+
+function cvDevEP09Clear() {
+  cvDevEP09 = { x: null, y: null };
+  var box = document.getElementById('cvdev-ep09-status'); if (box) box.innerHTML = '';
+}
+
+// ════════════ MENTOR — one file per side, LOW/HIGH from the samples ════════════
+function cvDevMentorLoad(side) {
+  cvDevPickFile(function(parsed, file){
+    var guess = cvDevGuessInstrument(file.name);
+    cvDevDialog({ title: side === 'ref' ? 'Reference instrument (X) file' : 'Candidate instrument (Y) file',
+                  parsed: parsed, fileName: file.name, askInstrument: true, instrument: guess }, function(sel){
+      var ok = sel.records.filter(function(r){ return r.result !== null && !cvDevCensored(r); });
+      var skipped = sel.records.length - ok.length;
+      // Group by sample; LOW/HIGH by concentration (two samples) or by name.
+      var g = {}, ids = [];
+      ok.forEach(function(r){ var k = cvDevNormId(r.sampleId); if (!g[k]) { g[k] = []; ids.push(k); } g[k].push(r); });
+      var lowK, highK;
+      if (ids.length === 2) {
+        var mean = function(k){ return g[k].reduce(function(s, r){ return s + r.result; }, 0) / g[k].length; };
+        lowK = mean(ids[0]) <= mean(ids[1]) ? ids[0] : ids[1];
+        highK = lowK === ids[0] ? ids[1] : ids[0];
+      } else {
+        ids.forEach(function(k){
+          if (/(lav|low|lo|l1|nivå1|level1|d[uü]s[uü]k)$|lav|low/.test(k)) lowK = lowK || k;
+          if (/(h[oø]y|hoy|high|hi|l2|nivå2|level2|y[uü]ksek)$|hoy|høy|high/.test(k)) highK = highK || k;
+        });
+      }
+      if (!lowK || !highK) {
+        alert('Could not identify the LOW and HIGH samples.\n\nSamples found: ' + ids.map(function(k){ return g[k][0].sampleId; }).join(', ') +
+              '\n\nThe file should contain exactly two samples (e.g. NALAV / NAHOY), or sample names containing LOW/LAV and HIGH/HØY.');
+        return;
+      }
+      var lows = g[lowK].sort(function(a,b){ return a.time < b.time ? -1 : 1; }).map(function(r){ return r.result; });
+      var highs = g[highK].sort(function(a,b){ return a.time < b.time ? -1 : 1; }).map(function(r){ return r.result; });
+      var n = Math.max(lows.length, highs.length), rows = [];
+      for (var i = 0; i < n; i++) rows.push((lows[i] !== undefined ? lows[i] : '') + '\t' + (highs[i] !== undefined ? highs[i] : ''));
+      var ta = document.getElementById('mentor-' + side + '-paste');
+      if (ta) ta.value = rows.join('\n');
+      cvDevSetIfEmpty(side === 'ref' ? 'mentor-ref-instr' : 'mentor-new-instr', sel.instrument + (sel.module && sel.module !== 'all modules' ? ' (' + sel.module + ')' : ''));
+      cvDevSetIfEmpty('mentor-unit', sel.records[0].unit);
+      if (cvDevSetIfEmpty('mentor-analyte', sel.test) && typeof syncAnalyteFromSource === 'function') syncAnalyteFromSource('mentor');
+      if (typeof mentor_parsePaste === 'function') mentor_parsePaste(side);
+      var box = document.getElementById('cvdev-mentor-' + side + '-status');
+      if (box) box.innerHTML = cvDevSummaryHTML([
+        '<strong>' + cvDevEsc(sel.instrument || '?') + '</strong> · ' + cvDevEsc(sel.test + ' · ' + sel.module + ' · ' + file.name),
+        'LOW = ' + cvDevEsc(g[lowK][0].sampleId) + ' (n=' + lows.length + ') · HIGH = ' + cvDevEsc(g[highK][0].sampleId) + ' (n=' + highs.length + ')' +
+        (skipped ? ' · ' + skipped + ' result(s) without a value or outside the measuring range left out' : '')
+      ]);
+    });
+  });
+}
+
+// ════════════ INTER-INSTRUMENT — one file per instrument, paired by sample ════════════
+var cvDevInter = { ref: null, inst: {} };
+
+function cvDevInterLoad(target) {   // target: 'ref' or instrument id
+  cvDevPickFile(function(parsed, file){
+    var guess = cvDevGuessInstrument(file.name);
+    cvDevDialog({ title: target === 'ref' ? 'Reference instrument file' : 'Candidate instrument file',
+                  parsed: parsed, fileName: file.name, askRule: true, askInstrument: true, instrument: guess }, function(sel){
+      sel.fileName = file.name;
+      sel.per = cvDevPerSample(sel.records, sel.rule);
+      if (target === 'ref') {
+        cvDevInter.ref = sel;
+        var rn = document.getElementById('inter-ref-name'); if (rn && !rn._userSet && sel.instrument) rn.value = sel.instrument;
+        cvDevSetIfEmpty('inter-unit', sel.records[0].unit);
+        cvDevSetIfEmpty('inter-analyte', sel.test);
+      } else {
+        cvDevInter.inst[target] = sel;
+        var inst = interInstruments.find(function(i){ return i.id === target; });
+        if (inst && sel.instrument) {
+          inst.name = sel.instrument;
+          var ne = document.getElementById('inter-name-' + target); if (ne) ne.value = sel.instrument;
+        }
+      }
+      cvDevInterApply();
+    });
+  });
+}
+
+function cvDevInterApply() {
+  var R = cvDevInter.ref, lines = [];
+  var ids = Object.keys(cvDevInter.inst).map(Number).filter(function(id){
+    return interInstruments.some(function(i){ return i.id === id; });
+  });
+  if (!R) { lines.push('Load the reference file to pair the samples.'); }
+  else {
+    var common = R.per.order.slice();
+    ids.forEach(function(id){ var m = cvDevInter.inst[id].per.map; common = common.filter(function(k){ return k in m; }); });
+    common.sort(cvDevNaturalSort);
+    lines.push('<strong>Reference:</strong> ' + cvDevEsc((R.instrument || '?') + ' · ' + R.test + ' · ' + R.module + ' · ' + R.fileName));
+    ids.forEach(function(id){
+      var d = cvDevInter.inst[id];
+      var miss = R.per.order.filter(function(k){ return !(k in d.per.map); });
+      lines.push('<strong>Candidate:</strong> ' + cvDevEsc((d.instrument || '?') + ' · ' + d.test + ' · ' + d.module + ' · ' + d.fileName) +
+        (miss.length ? ' — missing: ' + miss.map(function(k){ return cvDevEsc(R.per.labels[k]); }).join(', ') : ''));
+      d.per.excluded.forEach(function(e){ lines.push('Excluded ' + cvDevEsc(e.id) + ' (' + cvDevEsc(d.instrument) + '): ' + cvDevEsc(e.reason)); });
+    });
+    R.per.excluded.forEach(function(e){ lines.push('Excluded ' + cvDevEsc(e.id) + ' (reference): ' + cvDevEsc(e.reason)); });
+    lines.push('<strong>Samples used:</strong> ' + common.length + ' (present in every loaded file)');
+    if (common.length >= 2) {
+      var rta = document.getElementById('inter-ref-paste');
+      if (rta) { rta.value = common.map(function(k){ return R.per.map[k]; }).join('\n'); inter_importRef(); }
+      ids.forEach(function(id){
+        var ta = document.getElementById('inter-paste-' + id);
+        if (ta) { ta.value = common.map(function(k){ return cvDevInter.inst[id].per.map[k]; }).join('\n'); inter_importInst(id); }
+      });
+    }
+  }
+  var box = document.getElementById('cvdev-inter-status');
+  if (box) box.innerHTML = cvDevSummaryHTML(lines);
+}
+
 </script>
 
 <script>
