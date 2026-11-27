@@ -14240,6 +14240,13 @@ function cvDevSetIfEmpty(id, val) {
   return false;
 }
 
+// The unit always comes from the instrument file: a unit filled in earlier
+// (e.g. from the analyte database) is replaced if it differs.
+function cvDevSetUnit(id, val) {
+  var el = document.getElementById(id);
+  if (el && val && el.value !== val) el.value = val;
+}
+
 function cvDevSummaryHTML(lines) {
   return '<div style="margin-top:8px;padding:8px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;font-size:11px;line-height:1.6;color:#334155">' + lines.join('<br>') + '</div>';
 }
@@ -14298,7 +14305,7 @@ function cvDevEP09Render() {
       if (ta) ta.value = common.map(function(k){ return X.map[k] + '\t' + Y.map[k]; }).join('\n');
       cvDevSetIfEmpty('ep09-comparator', s.x.instrument);
       cvDevSetIfEmpty('ep09-candidate', s.y.instrument);
-      cvDevSetIfEmpty('ep09-unit', s.x.records[0].unit);
+      cvDevSetUnit('ep09-unit', s.x.records[0].unit);
       if (cvDevSetIfEmpty('ep09-analyte', s.x.test) && typeof ep09_onAnalyteInput === 'function') ep09_onAnalyteInput();
       if (typeof ep09_importPaste === 'function') ep09_importPaste();
     } else {
@@ -14356,7 +14363,7 @@ function cvDevMentorLoad(side) {
       var ta = document.getElementById('mentor-' + side + '-paste');
       if (ta) ta.value = rows.join('\n');
       cvDevSetIfEmpty(side === 'ref' ? 'mentor-ref-instr' : 'mentor-new-instr', sel.instrument + (sel.module && sel.module !== 'all modules' ? ' (' + sel.module + ')' : ''));
-      cvDevSetIfEmpty('mentor-unit', sel.records[0].unit);
+      cvDevSetUnit('mentor-unit', sel.records[0].unit);
       if (cvDevSetIfEmpty('mentor-analyte', sel.test) && typeof syncAnalyteFromSource === 'function') syncAnalyteFromSource('mentor');
       if (typeof mentor_parsePaste === 'function') mentor_parsePaste(side);
       var box = document.getElementById('cvdev-mentor-' + side + '-status');
@@ -14382,7 +14389,7 @@ function cvDevInterLoad(target) {   // target: 'ref' or instrument id
       if (target === 'ref') {
         cvDevInter.ref = sel;
         var rn = document.getElementById('inter-ref-name'); if (rn && !rn._userSet && sel.instrument) rn.value = sel.instrument;
-        cvDevSetIfEmpty('inter-unit', sel.records[0].unit);
+        cvDevSetUnit('inter-unit', sel.records[0].unit);
         cvDevSetIfEmpty('inter-analyte', sel.test);
       } else {
         cvDevInter.inst[target] = sel;
@@ -14431,7 +14438,7 @@ function cvDevIQCLoad() {
       biasIQC_levelCount = 0;
       var dd = function(x){ var s = String(sel.records.find(function(r){ return r.result !== null; }).raw); var k = (s.split('.')[1] || '').length; return x.toFixed(k + 1); };
       if (cvDevSetIfEmpty('bias-iqc-analyte', sel.test) && typeof biasIQC_updateEFLM === 'function') biasIQC_updateEFLM();
-      cvDevSetIfEmpty('bias-iqc-unit', sel.records[0].unit);
+      cvDevSetUnit('bias-iqc-unit', sel.records[0].unit);
       cvDevSetIfEmpty('bias-iqc-instrument', [sel.instrument, sel.module].filter(Boolean).join(' '));
       stats.forEach(function(s){
         biasIQC_addLevel();
@@ -14472,7 +14479,7 @@ function cvDevEQALoad() {
       eqaLevels.slice().forEach(function(id){ eqaRemoveLevel(id); });
       eqaLevelCount = 0;
       if (cvDevSetIfEmpty('eqa-analyte', sel.test) && typeof biasEQA_onAnalyteChange === 'function') biasEQA_onAnalyteChange();
-      cvDevSetIfEmpty('eqa-unit', sel.records[0].unit);
+      cvDevSetUnit('eqa-unit', sel.records[0].unit);
       var lines = ['<strong>' + cvDevEsc((sel.instrument || '?') + ' · ' + sel.test + ' · ' + sel.module + ' · ' + file.name) + '</strong>'];
       order.forEach(function(sid){
         eqaAddLevel();
