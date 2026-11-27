@@ -1137,10 +1137,12 @@ function buildM1FormHTML() {
       <button class="btn" style="background:#fff;border:1px solid #16a34a;color:#166534;font-size:12px;padding:6px 12px" onclick="cvDownloadM1TemplateMin()">⬇️ Simple template</button>
       <button class="btn" style="background:#fff;border:1px solid #86efac;color:#166534;font-size:12px;padding:6px 12px" onclick="cvDownloadM1Template()">⬇️ Full template</button>
       <button class="btn" style="background:#16a34a;color:#fff;font-size:12px;padding:6px 12px" onclick="cvUploadM1()">📤 Upload Excel / CSV</button>
+      <button class="btn" style="background:#fff;border:1px solid #16a34a;color:#16a34a;font-size:12px;padding:5px 12px" onclick="cvDevPrecLoad('m1')">📂 Instrument file</button>
       <span style="font-size:11px;color:#166534;flex-basis:100%">Required: <b>Level</b> · <b>Value</b>. Optional (used to prefill the form if present): Sample No · Date · Analyte · Unit · Instrument · Material.</span>
     </div>
   </div>
 
+  <div id="cvdev-m1-status"></div>
   <div id="m1-levels-container"></div>
 
   <div class="btn-row">
@@ -1307,10 +1309,12 @@ function buildM2FormHTML() {
       <button class="btn" style="background:#fff;border:1px solid #1e40af;color:#1e3a8a;font-size:12px;padding:6px 12px" onclick="cvDownloadM2TemplateMin()">⬇️ Simple template</button>
       <button class="btn" style="background:#fff;border:1px solid #93c5fd;color:#1e3a8a;font-size:12px;padding:6px 12px" onclick="cvDownloadM2Template()">⬇️ Full template</button>
       <button class="btn" style="background:#1e40af;color:#fff;font-size:12px;padding:6px 12px" onclick="cvUploadM2()">📤 Upload Excel / CSV</button>
+      <button class="btn" style="background:#fff;border:1px solid #1e40af;color:#1e40af;font-size:12px;padding:5px 12px" onclick="cvDevPrecLoad('m2')">📂 Instrument file</button>
       <span style="font-size:11px;color:#1e3a8a;flex-basis:100%">Required: <b>Level</b> · <b>Day</b> · <b>Value</b>. Optional (used to prefill the form if present): Sample No · Date · Analyte · Unit · Instrument · Material · Replicate.</span>
     </div>
   </div>
 
+  <div id="cvdev-m2-status"></div>
   <div id="m2-levels-container"></div>
 
   <div class="btn-row">
@@ -13554,8 +13558,11 @@ function cvDownloadM1Template() {
   cvDownloadCSV('ClinVerify_M1_WithinRun_template.csv', rows, ';');
 }
 
-function cvUploadM1() {
-  cvPickFile(function(rows){
+function cvUploadM1() { cvPickFile(function(rows){ cvApplyM1Rows(rows); }); }
+
+// Applies template rows (header + data) to M1; also used by the instrument-file import.
+function cvApplyM1Rows(rows) {
+  (function(){
     if (!rows.length) { alert('Empty file.'); return; }
     var header = rows[0];
     var iLevel = cvColIdx(header, ['Level','Duzey','Düzey']);
@@ -13626,7 +13633,7 @@ function cvUploadM1() {
     });
     if (typeof showPasteToast==='function') showPasteToast('M1 import: ' + filled + ' values → ' + levelKeys.length + ' level(s)');
     else alert('Imported ' + filled + ' values into ' + levelKeys.length + ' level(s).');
-  });
+  })();
 }
 
 // Set a <select> to match an uploaded string by option value OR visible text.
@@ -13705,8 +13712,11 @@ function cvDownloadM2Template() {
   cvDownloadCSV('ClinVerify_M2_BetweenDay_template.csv', rows, ';');
 }
 
-function cvUploadM2() {
-  cvPickFile(function(rows){
+function cvUploadM2() { cvPickFile(function(rows){ cvApplyM2Rows(rows); }); }
+
+// Applies template rows (header + data) to M2; also used by the instrument-file import.
+function cvApplyM2Rows(rows) {
+  (function(){
     if (!rows.length) { alert('Empty file.'); return; }
     var header = rows[0];
     var iLevel = cvColIdx(header, ['Level','Duzey','Düzey']);
@@ -13813,7 +13823,7 @@ function cvUploadM2() {
     var msg = 'M2 import: ' + filled + ' values → ' + levelKeys.length + ' level(s), ' + maxDays + ' day(s) × ' + maxReps + ' rep(s)';
     if (typeof showPasteToast==='function') showPasteToast(msg);
     else { var st=document.getElementById('m2-bulk-status'); if(st) st.innerHTML='<span style="color:#16a34a;font-weight:700">✅ '+msg+'</span>'; }
-  });
+  })();
 }
 
 // ── EP09c (Method Comparison) ──────────────────────────────
@@ -14563,6 +14573,65 @@ function cvDevEQALoad() {
       if (skipped.length) lines.push('Left out (no value or outside measuring range): ' + cvDevEsc(skipped.join(', ')));
       lines.push('Enter the <strong>assigned value</strong> for each sample from the EQA report.');
       var box = document.getElementById('cvdev-eqa-status'); if (box) box.innerHTML = cvDevSummaryHTML(lines);
+    });
+  });
+}
+
+// ════════════ M1 / M2 — precision from an instrument file ════════════
+// Every sample (control or patient pool) in the selection becomes a level,
+// ordered by concentration. M1: all results of a sample are its
+// replicates. M2: results are grouped by measurement date (day) and
+// numbered within the day (replicate).
+function cvDevPrecLoad(mod) {
+  cvDevPickFile(function(parsed, file){
+    cvDevDialog({ title: mod === 'm1' ? 'Within-run precision file' : 'Between-day precision file',
+                  parsed: parsed, fileName: file.name }, function(sel){
+      var ok = sel.records.filter(function(r){ return r.result !== null && !cvDevCensored(r); });
+      var g = {}, ids = [];
+      ok.forEach(function(r){ if (!g[r.sampleId]) { g[r.sampleId] = []; ids.push(r.sampleId); } g[r.sampleId].push(r); });
+      ids = ids.filter(function(id){ return g[id].length >= 2; });
+      if (!ids.length) { alert('No sample with at least 2 results for this selection.'); return; }
+      var mean = function(id){ return g[id].reduce(function(s, r){ return s + r.result; }, 0) / g[id].length; };
+      ids.sort(function(a, b){ return mean(a) - mean(b); });
+      var rows = [], lines = ['<strong>' + cvDevEsc(sel.test + ' · ' + sel.module + ' · ' + file.name) + '</strong>'];
+      var maxDaysPerSample = 0, unbalanced = false;
+      if (mod === 'm1') {
+        rows.push(['Level', 'Value', 'Analyte', 'Unit']);
+        ids.forEach(function(id, li){
+          var gs = g[id].sort(function(a, b){ return a.time < b.time ? -1 : 1; });
+          var days = {}; gs.forEach(function(r){ days[r.time.slice(0, 10)] = 1; });
+          maxDaysPerSample = Math.max(maxDaysPerSample, Object.keys(days).length);
+          gs.forEach(function(r){ rows.push([String(li + 1), String(r.result), sel.test, r.unit]); });
+          lines.push('Level ' + (li + 1) + ' = ' + cvDevEsc(id) + ': n=' + gs.length);
+        });
+        if (maxDaysPerSample > 1) lines.push('⚠️ Results come from more than one day — within-run precision expects a single run.');
+      } else {
+        rows.push(['Level', 'Day', 'Replicate', 'Value', 'Analyte', 'Unit']);
+        var shape = null;
+        ids.forEach(function(id, li){
+          var byDay = {}, dayKeys = [];
+          g[id].sort(function(a, b){ return a.time < b.time ? -1 : 1; }).forEach(function(r){
+            var d = r.time.slice(0, 10);
+            if (!byDay[d]) { byDay[d] = []; dayKeys.push(d); }
+            byDay[d].push(r);
+          });
+          var reps = dayKeys.map(function(d){ return byDay[d].length; });
+          if (Math.min.apply(null, reps) !== Math.max.apply(null, reps)) unbalanced = true;
+          var sh = dayKeys.length + '×' + Math.max.apply(null, reps);
+          if (shape && shape !== sh) unbalanced = true; shape = shape || sh;
+          dayKeys.forEach(function(d, di){
+            byDay[d].forEach(function(r, ri){ rows.push([String(li + 1), String(di + 1), String(ri + 1), String(r.result), sel.test, r.unit]); });
+          });
+          lines.push('Level ' + (li + 1) + ' = ' + cvDevEsc(id) + ': ' + dayKeys.length + ' days, replicates per day ' + reps.join('/'));
+        });
+        if (unbalanced) lines.push('⚠️ The design is not balanced (replicates per day differ). Empty cells are left blank; EP15-A3 expects the same number of replicates every day.');
+      }
+      var skipped = sel.records.length - ok.length;
+      if (skipped) lines.push(skipped + ' result(s) without a value or outside the measuring range left out');
+      if (mod === 'm1' && typeof clearAllM1 === 'function') clearAllM1();
+      if (mod === 'm1') cvApplyM1Rows(rows); else cvApplyM2Rows(rows);
+      cvDevSetUnit(mod + '-unit', sel.records[0].unit);
+      var box = document.getElementById('cvdev-' + mod + '-status'); if (box) box.innerHTML = cvDevSummaryHTML(lines);
     });
   });
 }
