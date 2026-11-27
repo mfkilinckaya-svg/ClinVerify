@@ -14222,6 +14222,52 @@ function cvDevParseSysmexCSQC(text) {
            instrumentOf: function(mod){ return mod; } };
 }
 
+// ── Interrliner / Starrsed QC export ──
+// " Batch,QCAD8DN507", a summary block, then a table: QC sample ID,
+// Sampling date, Expected ESR ("7 (+/- 5)"), ESR 60, ESR 60 T.Corr., …,
+// Error/Warning. Accepts the comma original and a semicolon copy re-saved
+// by Excel (the summary block of such copies can be garbled — "mai.81" —
+// but it is not used; the results are read from the table).
+function cvDevIsInterrliner(text) {
+  return /^\s*Batch[,;]/.test(String(text).replace(/^﻿/, ''));
+}
+
+function cvDevParseInterrliner(text) {
+  var lines = String(text).replace(/^﻿/, '').split(/\r\n|\r|\n/);
+  var hi = -1;
+  for (var i = 0; i < lines.length; i++) if (/QC sample\s+ID/i.test(lines[i])) { hi = i; break; }
+  if (hi < 0) throw new Error('No QC result table found.');
+  var delim = lines[hi].indexOf(';') >= 0 ? ';' : ',';
+  var split = function(l){ return l.split(delim).map(function(s){ return s.trim(); }); };
+  var h = split(lines[hi]).map(function(s){ return s.replace(/\s+/g, ' '); });
+  var ix = function(re){ for (var k = 0; k < h.length; k++) if (re.test(h[k])) return k; return -1; };
+  var iId = ix(/^QC sample ID$/i), iDate = ix(/^Sampling date$/i), iExp = ix(/^Expected ESR$/i),
+      i60 = ix(/^ESR 60$/i), i60c = ix(/^ESR 60 T\.?Corr/i), iErr = ix(/^Error\/Warning$/i);
+  var toIso = function(s){
+    var m = /^(\d{2})[-.\/](\d{2})[-.\/](\d{4})\s*(.*)$/.exec(s);
+    if (m) return m[3] + '/' + m[2] + '/' + m[1] + ' ' + m[4];
+    return s.replace(/^(\d{4})-(\d{2})-(\d{2})/, '$1/$2/$3');
+  };
+  var recs = [], orphan = 0;
+  for (var L = hi + 1; L < lines.length; L++) {
+    if (!lines[L].trim()) continue;
+    var c = split(lines[L]);
+    if (!c[iId]) { if (c.some(function(v){ return /^\d/.test(v); })) orphan++; continue; }
+    var tg = parseFloat((c[iExp] || '').split('(')[0]);
+    [[i60c, 'ESR 60 T.Corr.'], [i60, 'ESR 60']].forEach(function(t){
+      if (t[0] < 0) return;
+      var raw = c[t[0]] || '';
+      recs.push({ sampleId: c[iId], run: '', disc: '', code: t[1], test: t[1],
+                  result: /^-?\d+(\.\d+)?$/.test(raw) ? parseFloat(raw) : null, raw: raw, unit: 'mm',
+                  alarm: iErr >= 0 ? (c[iErr] || '') : '', msg: '', module: '', time: toIso(c[iDate] || ''), target: tg });
+    });
+  }
+  return { tests: [{ code: 'ESR 60 T.Corr.', name: 'ESR 60 T.Corr.' }, { code: 'ESR 60', name: 'ESR 60' }].filter(function(t){
+             return recs.some(function(r){ return r.test === t.name; }); }),
+           records: recs, realigned: 0, instrumentOf: function(){ return 'Interrliner'; },
+           warnings: orphan ? [orphan + ' row(s) have results but no QC sample ID (the file looks edited, e.g. in Excel) and were not read. Use the original export from the instrument.'] : [] };
+}
+
 // Registry of instrument export formats. Each parser returns
 // { tests:[{code,name}], records:[{sampleId, run, test, result, raw, unit, alarm, module, time}], realigned }
 // so every module import works unchanged for any format added here.
@@ -14229,7 +14275,8 @@ var CV_DEVICE_FORMATS = [
   { name: 'Roche cobas result export (.csv)', detect: cvDevIsCobas, parse: cvDevParseCobas },
   { name: 'Sysmex XN/XR export (_SAMPLE.csv)', detect: cvDevIsSysmexXN, parse: cvDevParseSysmexXN },
   { name: 'Sysmex CS sample export', detect: cvDevIsSysmexCS, parse: cvDevParseSysmexCS },
-  { name: 'Sysmex CS QC export', detect: cvDevIsSysmexCSQC, parse: cvDevParseSysmexCSQC }
+  { name: 'Sysmex CS QC export', detect: cvDevIsSysmexCSQC, parse: cvDevParseSysmexCSQC },
+  { name: 'Interrliner/Starrsed QC export', detect: cvDevIsInterrliner, parse: cvDevParseInterrliner }
 ];
 
 // "ATPO0017", "atpo017", "atpo17" → "atpo17"
@@ -14274,7 +14321,9 @@ function cvDevPickFile(cb) {
         if (fmt.name !== fmtName) { bad.push(it.file.name + ' (different format)'); return; }
         parsed.tests.forEach(function(t){ if (!merged.tests.some(function(x){ return x.name === t.name; })) merged.tests.push(t); });
         merged.records = merged.records.concat(parsed.records);
+        merged.merged = true;
         merged.realigned += parsed.realigned || 0;
+        merged.warnings = (merged.warnings || []).concat(parsed.warnings || []);
       });
       if (!merged) {
         alert('This file is not a recognised instrument export.\n\nSupported formats: ' + CV_DEVICE_FORMATS.map(function(F){ return F.name; }).join(', ') +
@@ -14282,6 +14331,17 @@ function cvDevPickFile(cb) {
         return;
       }
       if (bad.length) alert('Not read: ' + bad.join(', '));
+      if (merged.warnings && merged.warnings.length) alert(merged.warnings.join('\n\n'));
+      if (merged.merged) {   // the same result exported twice (overlapping exports) counts once
+        var seenK = {}, before = merged.records.length;
+        merged.records = merged.records.filter(function(r){
+          if (!r.time) return true;
+          var k = [r.sampleId, r.test, r.module, r.time, r.raw, r.run].join('|');
+          if (seenK[k]) return false; seenK[k] = 1; return true;
+        });
+        merged.duplicates = before - merged.records.length;
+        if (merged.duplicates) alert(merged.duplicates + ' result(s) appeared in more than one file and were counted once.');
+      }
       if (!merged.records.length) { alert('The file contains no results.'); return; }
       var name = files.length === 1 ? files[0].name : files[0].name + ' (+' + (files.length - 1) + ')';
       cb(merged, { name: name });

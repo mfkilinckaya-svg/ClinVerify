@@ -27,7 +27,17 @@ the values that would otherwise be pasted.
   export (`AU` or `Module` column). ISE rows whose EMF values carry an
   unquoted decimal comma are re-aligned.
 - Instrument names are suggested from the file name (`CV_INSTRUMENT_HINTS`:
-  Ludvik, Solan) and can be edited in the import dialog.
+  Ludvik, Solan, CS-K, CS-M) or from the analyser nickname inside the file
+  (Sysmex XR-9000-1-A → XR-1), and can be edited in the import dialog.
+- Within-run (M1) and between-day (M2) also accept instrument files: each
+  sample becomes a level; M2 groups results by date and warns when the
+  design is unbalanced.
+- Further formats: Sysmex XN/XR export (`_SAMPLE.csv`, `_SAMPLE_2.csv`),
+  Sysmex CS sample export, Sysmex CS QC export (QC target carried into
+  Bias – IQC), Interrliner/Starrsed QC export (expected value as target;
+  temperature-corrected ESR offered first; rows edited in Excel reported).
+- Several files can be selected at once; results exported twice in
+  overlapping files are counted once.
 
 ## [1.2.2] — 2026-09-29
 
