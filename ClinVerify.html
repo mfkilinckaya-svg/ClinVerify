@@ -8979,7 +8979,7 @@ function printMethodCompReport() {
   ${interHTML || ''}
   <!-- FOOTER -->
   <div style="margin-top:32px;padding-top:10px;border-top:1px solid #e2e8f0;font-size:10px;color:#94a3b8;text-align:center">
-    ClinVerify · CLSI EP09c · Fraser 1999 · Kallner 2013 · ${today}
+    ClinVerify v${CV_VERSION} · CLSI EP09c · Fraser 1999 · Kallner 2013 · ${today}
   </div>
   <script>window.onload=()=>window.print()<\/script>
   </body></html>`;
@@ -10013,7 +10013,7 @@ function ep09_runAnalysis() {
       </div>
       <div class="ep09-stat-cell">
         <div class="ep09-stat-val">${fmt(biasVal, 2)}${biasType==='relative'?'%':' '+unit}</div>
-        <div class="ep09-stat-lbl">Bias at mean X</div>
+        <div class="ep09-stat-lbl">Mean difference (Bland-Altman)</div>
         <div class="ep09-stat-ci">Allowable: ${biasLim}${biasType==='relative'?'%':' '+unit}</div>
       </div>
     </div>
@@ -10117,7 +10117,7 @@ function ep09_scatterSVG(data, pb, comp, cand, unit) {
   const iYlo=x1, iYhi=x2;
 
   const dots = data.map(p =>
-    `<circle cx="${PAD.l+sx(p[0]).toFixed(1)}" cy="${PAD.t+sy(p[1]).toFixed(1)}" r="3.5" fill="#3b82f6" fill-opacity="0.65" stroke="#1e40af" stroke-width="0.5"/>`
+    `<circle cx="${(PAD.l+sx(p[0])).toFixed(1)}" cy="${(PAD.t+sy(p[1])).toFixed(1)}" r="3.5" fill="#3b82f6" fill-opacity="0.65" stroke="#1e40af" stroke-width="0.5"/>`
   ).join('');
 
   const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
@@ -10229,7 +10229,7 @@ function ep09_baSVG(ba, biasLim, biasType, unit, comp, cand) {
   const sx=v=>(v-x1)/(x2-x1)*pw, sy=v=>(1-(v-y1)/(y2-y1))*ph;
 
   const dots = means.map((m,i) =>
-    `<circle cx="${PAD.l+sx(m).toFixed(1)}" cy="${PAD.t+sy(diffs[i]).toFixed(1)}" r="3.5" fill="#3b82f6" fill-opacity="0.65" stroke="#1e40af" stroke-width="0.5"/>`
+    `<circle cx="${(PAD.l+sx(m)).toFixed(1)}" cy="${(PAD.t+sy(diffs[i])).toFixed(1)}" r="3.5" fill="#3b82f6" fill-opacity="0.65" stroke="#1e40af" stroke-width="0.5"/>`
   ).join('');
 
   const hLine=(y,color,dash,lbl)=>{
@@ -10307,7 +10307,7 @@ function ep09_baPctSVG(ba, biasLim, unit, comp, cand) {
   const sx=v=>(v-x1)/(x2-x1)*pw, sy=v=>(1-(v-y1)/(y2-y1))*ph;
 
   const dots = means.map((m,i) =>
-    `<circle cx="${PAD.l+sx(m).toFixed(1)}" cy="${PAD.t+sy(pctDiffs[i]).toFixed(1)}" r="3.5" fill="#3b82f6" fill-opacity="0.65" stroke="#1e40af" stroke-width="0.5"/>`
+    `<circle cx="${(PAD.l+sx(m)).toFixed(1)}" cy="${(PAD.t+sy(pctDiffs[i])).toFixed(1)}" r="3.5" fill="#3b82f6" fill-opacity="0.65" stroke="#1e40af" stroke-width="0.5"/>`
   ).join('');
 
   const hLine=(y,color,dash,lbl)=>{
