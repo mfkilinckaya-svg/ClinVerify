@@ -10022,7 +10022,7 @@ function ep09_runAnalysis() {
         <div class="ep09-stat-ci">n = ${pb.n} pairs</div>
       </div>
       <div class="ep09-stat-cell">
-        <div class="ep09-stat-val">${fmt(biasVal, 2)}${biasType==='relative'?'%':' '+unit}</div>
+        <div class="ep09-stat-val">${fmt(biasType==='relative'?baMeanBiasPct:baMeanBias, 2)}${biasType==='relative'?'%':' '+unit}</div>
         <div class="ep09-stat-lbl">Mean difference (Bland-Altman)</div>
         <div class="ep09-stat-ci">Allowable: ${biasLim}${biasType==='relative'?'%':' '+unit}</div>
       </div>
