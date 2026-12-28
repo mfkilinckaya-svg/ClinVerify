@@ -30,6 +30,15 @@ Statistical results (Passing-Bablok, Bland-Altman) are unchanged.
   comparison reports (EP09c, Mentor, Inter-Instrument) now follow the verdict of
   the analysis. Manual approval still overrides it.
 
+- **Bulk paste in the between-day module could mix the levels.** A block with one
+  row per day was read as one column per level when it had 20 rows or fewer (for
+  example 10 days x 2 replicates x 2 levels). The layout is now chosen from the
+  number of rows and columns, and the page states how the block was read. An
+  empty cell no longer moves the later results to another day.
+- The IQC bias module showed `__other__` instead of the instrument name, and the
+  between-day report showed "Other" when the name was typed in the within-run
+  module.
+
 ### Changed
 
 - EP09c asks for an allowable bias when none is given, instead of silently using 5 %.
