@@ -2707,6 +2707,17 @@ function cvClearStaleBV() {
   if (typeof inter_updateCrit === 'function') inter_updateCrit();
 }
 
+// "__other__" is the value of the "Other (enter manually)" choice in the
+// instrument lists. The IQC bias module has a text box instead of a list, so it
+// gets the name typed in the precision modules.
+function cvOtherInstrName() {
+  return ['m2-other-instr','m1-other-instr']
+    .map(id => document.getElementById(id)?.value?.trim()).find(Boolean) || 'Other';
+}
+function cvFixBiasInstr() {
+  const el = document.getElementById('bias-iqc-instrument');
+  if (el && el !== document.activeElement && (el.value === '__other__' || el.value === 'Other')) el.value = cvOtherInstrName();
+}
 function syncAnalyteFromSource(source) {
   // Read from source module
   let analyte='', unit='', instr='', stype='Serum_Plasma';
@@ -2833,8 +2844,12 @@ function syncAnalyteFromSource(source) {
   const instrFields = ['m1-instrument','m2-instrument','bias-iqc-instrument','ri-instrument'];
   instrFields.forEach(id => {
     const el = document.getElementById(id);
-    if (el && el !== document.activeElement) el.value = instr;
+    if (!el || el === document.activeElement) return;
+    // Do not empty a list by giving it a name that it does not contain.
+    if (el.tagName === 'SELECT' && ![...el.options].some(o => o.value === instr)) return;
+    el.value = instr;
   });
+  cvFixBiasInstr();
 
   // Sample type sync (M1 → M2)
   if (source === 'm1' && stype) {
@@ -3027,6 +3042,7 @@ function syncM1toM2(){
   if(ba&&!ba.value) ba.value=analyte;
   if(bu&&!bu.value) bu.value=unit;
   if(bi&&!bi.value) bi.value=instr;
+  cvFixBiasInstr();
 }
 
 // ════════════════════════════════════════════════════════════
@@ -4943,6 +4959,33 @@ function handleM2BulkPaste(e) {
 function handleM2BulkInput(e) {
   processM2BulkData(e.target.value);
 }
+// A block of numbers for design A can be laid out in two ways:
+//  'days'   - each row is one day, columns are replicates, Level 1 days first
+//  'levels' - each column is one level, rows are the results in time order
+// When only one of them fits the number of rows and columns, that one is used.
+// With as many replicates as levels both fit (for example 20 rows x 2 columns);
+// the layout in which the results of a level lie closer together is then used.
+// Reading the block the wrong way mixes the levels.
+function m2BulkLayout(rows, L, k, n) {
+  if (L < 2) return 'days';
+  const nCols = Math.max(...rows.map(r => r.length));
+  const daysFit = nCols === n && rows.length === L * k;
+  const levelsFit = nCols === L && rows.length <= k * n;
+  if (daysFit !== levelsFit) return daysFit ? 'days' : 'levels';
+  if (!daysFit) return nCols >= L && rows.length <= 20 && nCols !== n ? 'levels' : 'days';
+  const spread = groups => groups.reduce((sum, g) => {
+    const v = g.map(parseFloat).filter(x => !isNaN(x));
+    if (!v.length) return sum;
+    const m = v.reduce((a, b) => a + b, 0) / v.length;
+    return sum + v.reduce((a, b) => a + (b - m) ** 2, 0);
+  }, 0);
+  const byDays = [], byLevels = [];
+  for (let i = 0; i < L; i++) {
+    byDays.push(rows.slice(i * k, (i + 1) * k).flat());
+    byLevels.push(rows.map(r => r[i]));
+  }
+  return spread(byLevels) < spread(byDays) ? 'levels' : 'days';
+}
 function processM2BulkData(text) {
   const rows = parseClipboardText(text);
   const validRows = rows.filter(r => r.some(v => v !== '' && !isNaN(parseFloat(v))));
@@ -4952,17 +4995,19 @@ function processM2BulkData(text) {
   let filled = 0, totalExpected = 0;
 
   if (m2Design === 'A') {
-    const nCols = Math.max(...validRows.map(r => r.length));
-    const isColPerLevel = nCols >= m2Levels.length && m2Levels.length > 1 && validRows.length <= 20;
+    const {k: bulkK, n: bulkN} = m2Levels[0] || {k: 0, n: 0};
+    const isColPerLevel = m2BulkLayout(validRows, m2Levels.length, bulkK, bulkN) === 'levels';
 
     if (isColPerLevel) {
       // Column-per-level: each column = one level, rows = measurements → distribute into k×n grid
       m2Levels.forEach((lv, li) => {
-        const vals = validRows.map(r => r[li]).filter(v => v !== '' && !isNaN(parseFloat(v)));
+        // An empty cell keeps its place, so that later results stay on their own day.
+        const vals = validRows.map(r => r[li]);
         let idx = 0;
         for (let r = 1; r <= lv.k && idx < vals.length; r++) {
           for (let rep = 1; rep <= lv.n && idx < vals.length; rep++, idx++) {
             const el = document.getElementById('m2-l' + lv.id + '-r' + r + '-n' + rep);
+            if (el && isNaN(parseFloat(vals[idx]))) { el.value = ''; continue; }
             if (el) { el.value = parseFloat(vals[idx]); el.style.background='#f0fdf4'; el.style.borderColor='#86efac'; filled++; }
           }
         }
@@ -4991,7 +5036,7 @@ function processM2BulkData(text) {
     }
     if (statusEl) {
       statusEl.innerHTML = filled > 0
-        ? '<span style="color:var(--green);font-weight:700">✅ ' + filled + ' values entered → ' + m2Levels.length + ' levels</span>'
+        ? '<span style="color:var(--green);font-weight:700">✅ ' + filled + ' ' + (isColPerLevel ? 'values' : 'days') + ' entered → ' + m2Levels.length + ' levels</span> Read as: ' + (isColPerLevel ? 'one column per level.' : 'one row per day, Level 1 days first.') + ' Check the values below.'
         : '<span style="color:var(--red)">⚠️ No data to fill</span>';
     }
   } else if (m2Design === 'B') {
@@ -5037,7 +5082,7 @@ function processM2BulkData(text) {
   const ta = document.getElementById('m2-bulk-paste');
   if (ta && filled > 0) {
     setTimeout(() => { ta.value = ''; }, 300);
-    showPasteToast('M2: ' + filled + (m2Design === 'A' ? ' days' : ' values') + ' entered');
+    showPasteToast('M2: ' + filled + ' entries');
   }
 }
 
@@ -8305,6 +8350,7 @@ function buildBiasReportBody(mod, modeOverride) {
   const mode = modeOverride || eqaEvalMode;
   const isIQC = mod === 'iqc';
   const analyt = document.getElementById(isIQC ? 'bias-iqc-analyte' : 'eqa-analyte')?.value || '—';
+  if (isIQC) cvFixBiasInstr();
   const instrBase = document.getElementById(isIQC ? 'bias-iqc-instrument' : 'eqa-material')?.value || '—';
   const moduleNo = document.getElementById(isIQC ? 'bias-iqc-module-no' : 'eqa-module-no')?.value||'';
   const instr = moduleNo ? instrBase + ' / Analyser module ' + moduleNo : instrBase;
@@ -8456,6 +8502,7 @@ function printBiasCombinedReport() {
   function buildIQCSection() {
     const analyte  = document.getElementById('bias-iqc-analyte')?.value || '—';
     const unit     = document.getElementById('bias-iqc-unit')?.value || '';
+    cvFixBiasInstr();
     const instrRaw = document.getElementById('bias-iqc-instrument')?.value || '—';
     const modNo    = document.getElementById('bias-iqc-module-no')?.value || '';
     const instr    = modNo ? instrRaw + ' / Analyser module ' + modNo : instrRaw;
@@ -9045,47 +9092,8 @@ window.addEventListener('load', () => {
       showPasteToast('M1: ' + flat.length + ' values entered');
     } else if (activePanel === 'panel-m2') {
       e.preventDefault();
-      const rows = parseClipboardText(text);
-      const validRows = rows.filter(r => r.some(v => v !== '' && !isNaN(parseFloat(v))));
-      if (validRows.length === 0) return;
-
-      if (m2Design === 'A') {
-        // Her satır = bir gün, her sütun = replikat
-        // Levellere böl: her düzey k gün alır
-        let rowIdx = 0;
-        m2Levels.forEach(lv => {
-          for (let r = 1; r <= lv.k && rowIdx < validRows.length; r++, rowIdx++) {
-            validRows[rowIdx].forEach((v, ci) => {
-              if (ci >= lv.n) return;
-              const el = document.getElementById('m2-l' + lv.id + '-r' + r + '-n' + (ci + 1));
-              if (el && !isNaN(parseFloat(v))) el.value = parseFloat(v);
-            });
-          }
-        });
-        showPasteToast('M2: ' + validRows.length + ' days entered (' + m2Levels.length + ' levels)');
-      } else if (m2Design === 'B') {
-        // Tek sütun, her satır bir gün — düzeylere böl
-        const flat = validRows.map(r => r[0]).filter(v => !isNaN(parseFloat(v)));
-        let idx = 0;
-        m2Levels.forEach(lv => {
-          for (let r = 1; r <= lv.k && idx < flat.length; r++, idx++) {
-            const el = document.getElementById('m2-l' + lv.id + '-r' + r + '-n1');
-            if (el) el.value = flat[idx];
-          }
-        });
-        showPasteToast('M2: ' + flat.length + ' values entered');
-      } else {
-        // Design C: tek sütun
-        const flat = validRows.map(r => r[0]).filter(v => !isNaN(parseFloat(v)));
-        let idx = 0;
-        m2Levels.forEach(lv => {
-          for (let rep = 1; rep <= lv.n && idx < flat.length; rep++, idx++) {
-            const el = document.getElementById('m2-l' + lv.id + '-r1-n' + rep);
-            if (el) el.value = flat[idx];
-          }
-        });
-        showPasteToast('M2: ' + flat.length + ' values entered');
-      }
+      // Same reading of the block as in the bulk paste box.
+      processM2BulkData(text);
     } else if (activePanel === 'panel-bias-eqa') {
       e.preventDefault();
       const rows = parseClipboardText(text);
@@ -12786,7 +12794,7 @@ function getM2ReportHTML() {
   const analyte = document.getElementById('m2-analyte')?.value || '';
   const unit = document.getElementById('m2-unit')?.value || '';
   const instr = document.getElementById('m2-instrument')?.value === '__other__'
-    ? (document.getElementById('m2-other-instr')?.value || 'Other')
+    ? cvOtherInstrName()
     : (document.getElementById('m2-instrument')?.value || '');
   const ctrlMaterialMap = {IQC:'IQC (Commercial Control)', HumanPool:'Human Serum Pool', PatientPool:'Patient Pool'};
   const ctrlMaterial = ctrlMaterialMap[document.getElementById('m2-control-material')?.value] || '';
