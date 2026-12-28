@@ -8,8 +8,8 @@ authors:
     affiliation: "Helse Møre og Romsdal (HMR), Norway"
     orcid: "https://orcid.org/0000-0002-0815-5467"
 license: MIT
-version: 1.2.2
-date-released: "2026-09-29"
+version: 1.2.3
+date-released: "2026-12-28"
 doi: 10.5281/zenodo.21255694
 identifiers:
   - type: doi
