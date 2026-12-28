@@ -3,7 +3,7 @@
 All notable changes to ClinVerify are recorded here. Versions follow semantic
 versioning. Each release is archived on Zenodo and carries its own version DOI.
 
-## [Unreleased]
+## [1.2.3] — 2026-12-28
 
 Statistical results (Passing-Bablok, Bland-Altman) are unchanged.
 
@@ -21,6 +21,9 @@ Statistical results (Passing-Bablok, Bland-Altman) are unchanged.
   as text instead of added, which placed every point outside the plot.
 - The box labelled "Bias at mean X" shows the Bland-Altman mean difference and is
   now labelled so.
+- **"Approved (auto)" was printed even when the verdict was FAIL.** The method
+  comparison reports (EP09c, Mentor, Inter-Instrument) now follow the verdict of
+  the analysis. Manual approval still overrides it.
 
 ### Changed
 
