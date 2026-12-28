@@ -362,7 +362,7 @@ body{font-family:'Segoe UI',Arial,sans-serif;font-size:14px;color:var(--gray-800
     <div>
       <div class="sb-logo-text">ClinVerify</div>
       <div class="sb-logo-sub">CLSI · EFLM · Mentor</div>
-      <div class="sb-ver" id="cv-version">v1.2.2</div>
+      <div class="sb-ver" id="cv-version">v1.2.3</div>
     </div>
   </div>
 
@@ -827,7 +827,7 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
           bias evaluation, method comparison, and reference interval verification.
         </p>
         <p style="font-size:13px;color:var(--gray-500);margin-top:8px">
-          Developed for open-source publication on GitHub. Version <span id="cv-version-about">1.2.2</span>.
+          Developed for open-source publication on GitHub. Version <span id="cv-version-about">1.2.3</span>.
         </p>
         <p style="font-size:12px;color:var(--gray-400);margin-top:8px">
           Includes SheetJS Community Edition (xlsx.mini v0.18.5),
@@ -973,7 +973,7 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
       </div>
 
       <div style="text-align:center;font-size:12px;color:var(--gray-400);padding:16px 0">
-        ClinVerify v<span id="cv-version-footer">1.2.2</span> · Helse Møre og Romsdal HF · Medical Biochemistry
+        ClinVerify v<span id="cv-version-footer">1.2.3</span> · Helse Møre og Romsdal HF · Medical Biochemistry
       </div>
     </div>
   </div>
@@ -988,7 +988,7 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
 // footer all follow. Keep it identical to the Git tag, the Zenodo
 // release and the version stated in the manuscript.
 // ════════════════════════════════════════════════════════════
-const CV_VERSION = '1.2.2';
+const CV_VERSION = '1.2.3';
 
 function cvApplyVersion() {
   const badge = document.getElementById('cv-version');
@@ -8719,6 +8719,15 @@ function printBiasCombinedReport() {
 // ════════════════════════════════════════════════════════════
 // METHOD COMPARISON REPORT  (EP09c + Inter-Instrument + Mentor)
 // ════════════════════════════════════════════════════════════
+// Automatic approval state for a report: it follows the verdict of the last analysis.
+// Manual approval, when set, overrides it in the calling function.
+function cvAutoApproval(resultsEl) {
+  const v = resultsEl?.dataset?.autoPass;
+  if (v === 'true')  return ['✅ Approved (auto)', '#16a34a'];
+  if (v === 'false') return ['❌ Not Approved (auto)', '#dc2626'];
+  return ['—', '#64748b'];
+}
+
 function printMethodCompReport() {
   const today = new Date().toLocaleDateString('en-GB');
 
@@ -8734,7 +8743,7 @@ function printMethodCompReport() {
     const comment  = document.getElementById('ep09-comment')?.value?.trim() || '';
     const approveBtn = document.getElementById('ep09-approve-btn');
     const rejectBtn  = document.getElementById('ep09-reject-btn');
-    let apText = '✅ Approved (auto)', apColor = '#16a34a';
+    let [apText, apColor] = cvAutoApproval(res);
     if (approveBtn?.style.background?.includes('green')) { apText = '✅ APPROVED'; apColor = '#16a34a'; }
     else if (rejectBtn?.style.background?.includes('red')) { apText = '❌ NOT APPROVED'; apColor = '#dc2626'; }
 
@@ -8801,7 +8810,7 @@ function printMethodCompReport() {
     const comment  = document.getElementById('inter-comment')?.value?.trim() || '';
     const approveBtn = document.getElementById('inter-approve-btn');
     const rejectBtn  = document.getElementById('inter-reject-btn');
-    let apText = '✅ Approved (auto)', apColor = '#16a34a';
+    let [apText, apColor] = cvAutoApproval(res);
     if (approveBtn?.style.background?.includes('green')) { apText = '✅ APPROVED'; apColor = '#16a34a'; }
     else if (rejectBtn?.style.background?.includes('red')) { apText = '❌ NOT APPROVED'; apColor = '#dc2626'; }
 
@@ -8872,7 +8881,7 @@ function printMethodCompReport() {
     const newInstr = document.getElementById('mentor-new-instr')?.value || 'Candidate';
     const approveBtn = document.getElementById('mentor-approve-btn');
     const rejectBtn  = document.getElementById('mentor-reject-btn');
-    let apText = '✅ Approved (auto)', apColor = '#16a34a';
+    let [apText, apColor] = cvAutoApproval(res);
     if (approveBtn?.style.background?.includes('green')) { apText = '✅ APPROVED'; apColor = '#16a34a'; }
     else if (rejectBtn?.style.background?.includes('red')) { apText = '❌ NOT APPROVED'; apColor = '#dc2626'; }
 
@@ -9958,6 +9967,7 @@ function ep09_runAnalysis() {
   const baSVG = ep09_baSVG(ba, biasLim, biasType, unit, comp, cand, baMeanBiasPct);
   const baPctSVG = ep09_baPctSVG(ba, biasLim, unit, comp, cand);
 
+  rw.dataset.autoPass = String(pass);
   rw.innerHTML = `
   <!-- VERDICT -->
   <div class="card" style="background:${verdictBg};border:2px solid ${verdictBorder}">
@@ -10917,6 +10927,7 @@ function mentor_runAnalysis() {
   const verdictColor = pass?'var(--green)':'var(--red)';
   const verdictIcon = pass?'✅':'❌';
 
+  rw.dataset.autoPass = String(pass);
   rw.innerHTML = `
   <!-- VERDICT -->
   <div class="card" style="background:${verdictBg};border:2px solid ${verdictBorder}">
@@ -11535,6 +11546,7 @@ function inter_runAnalysis() {
 
   const rw = document.getElementById('inter-results-wrap');
   if (!rw) return;
+  rw.dataset.autoPass = String(allPass);
   rw.innerHTML = `
   <div class="card" style="background:${ovBg};border:2px solid ${ovBord};margin-bottom:12px">
     <div style="display:flex;align-items:center;gap:12px">
@@ -12902,7 +12914,7 @@ function getEP09ReportHTML() {
   } else if (rejectBtn?.style.background?.includes('red') || rejectBtn?.classList.contains('active')) {
     approvalState = '❌ NOT APPROVED'; approvalColor = '#dc2626';
   } else {
-    approvalState = '✅ Approved (auto)'; approvalColor = '#16a34a';
+    [approvalState, approvalColor] = cvAutoApproval(res);
   }
   const tmp = document.createElement('div');
   tmp.innerHTML = res.innerHTML;
@@ -13016,7 +13028,7 @@ function getInterReportHTML() {
   const userComment = document.getElementById('inter-comment')?.value?.trim() || '';
   const approveBtn = document.getElementById('inter-approve-btn');
   const rejectBtn = document.getElementById('inter-reject-btn');
-  let approvalState = '✅ Approved (auto)', approvalColor = '#16a34a';
+  let [approvalState, approvalColor] = cvAutoApproval(res);
   if (approveBtn?.style.background?.includes('green')) { approvalState = '✅ APPROVED'; approvalColor = '#16a34a'; }
   else if (rejectBtn?.style.background?.includes('red')) { approvalState = '❌ NOT APPROVED'; approvalColor = '#dc2626'; }
   const tmp = document.createElement('div');
