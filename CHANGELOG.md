@@ -3,6 +3,30 @@
 All notable changes to ClinVerify are recorded here. Versions follow semantic
 versioning. Each release is archived on Zenodo and carries its own version DOI.
 
+## [Unreleased]
+
+Statistical results (Passing-Bablok, Bland-Altman) are unchanged.
+
+### Fixed
+
+- **Biological variation of another analyte could stay in the form.** The lookup
+  runs on every keystroke, so typing *Calprotectin* passed through *Ca* and
+  filled the calcium values (CVI 1.8 %, CVG 2.2 %, desirable bias 0.71 %). They
+  were not cleared when the finished name had no EFLM entry, and the EP09c report
+  then showed "EFLM Desirable (0.71%): FAIL". Values filled by the lookup are now
+  cleared in all modules; values typed by the user are kept.
+- **A manual allowable bias could be overwritten.** Editing the analyte name in
+  Manual mode replaced the entered limit with the EFLM value.
+- **Data points were missing from the EP09c plots.** The coordinates were joined
+  as text instead of added, which placed every point outside the plot.
+- The box labelled "Bias at mean X" shows the Bland-Altman mean difference and is
+  now labelled so.
+
+### Changed
+
+- EP09c asks for an allowable bias when none is given, instead of silently using 5 %.
+- The combined method comparison report states the ClinVerify version.
+
 ## [1.2.2] — 2026-09-29
 
 Corrects the biological variation lookup. Results produced with 1.2.1 for the
