@@ -2678,6 +2678,35 @@ const ANALYTE_INSTRUMENT_MAP = {
   "albumin-csf": {"instrument":"Siemens Atellica NEPH","stype":"BOS","unit":"mg/L"}
 };
 
+// Remove autofilled biological variation when the analyte name no longer matches.
+// The lookup runs on every keystroke, so typing "Calprotectin" passes through "Ca"
+// and fills the calcium values. Only fields that still hold the value written by the
+// lookup are cleared; a value typed by the user is kept.
+let _cvLastBVKey = null;
+function cvClearStaleBV() {
+  const e = _cvLastBVKey && typeof EFLM_DB !== 'undefined' ? EFLM_DB[_cvLastBVKey] : null;
+  _cvLastBVKey = null;
+  if (!e || !e.cvi) return;
+  const lim = f => (f * Math.sqrt((e.cvi||0)**2 + (e.cvg||0)**2)).toFixed(2);
+  const limits = [lim(0.125), lim(0.25), lim(0.375)];
+  const clear = (id, values) => {
+    const el = document.getElementById(id);
+    if (!el || el._userSet || el.value === '') return;
+    if (values.some(v => v !== null && v !== undefined && parseFloat(el.value) === parseFloat(v))) {
+      el.value = ''; el.style.background = ''; el.style.borderColor = '';
+    }
+  };
+  ['ep09-cvi','inter-cvi','eflm-cvi','bias-eflm-cvi'].forEach(id => clear(id, [e.cvi]));
+  ['ep09-cvg','eflm-cvg','bias-eflm-cvg'].forEach(id => clear(id, [e.cvg]));
+  if (!ep09_isManualBias()) clear('ep09-bias-limit', limits);
+  ['mentor-eflm-bias','mentor-bias-spec','bias-eflm-ba'].forEach(id => clear(id, limits));
+  clear('inter-allowable', [(e.cvi / 3).toFixed(2)]);
+  clear('eflm-imprecision-goal', [e.imprecision_goal]);
+  const st = document.getElementById('bias-iqc-eflm-status'); if (st) st.innerHTML = '';
+  if (typeof ep09_calcBV === 'function') ep09_calcBV();
+  if (typeof inter_updateCrit === 'function') inter_updateCrit();
+}
+
 function syncAnalyteFromSource(source) {
   // Read from source module
   let analyte='', unit='', instr='', stype='Serum_Plasma';
@@ -2861,7 +2890,9 @@ function syncAnalyteFromSource(source) {
   // ── EFLM_DB autofill: unit + bias + CVI/CVG
   if (typeof EFLM_DB !== 'undefined') {
     const eKey = resolveEFLMKey(analyte, unit, cvSampleTypeFor(source));
+    if (!eKey || !EFLM_DB[eKey]) cvClearStaleBV();
     if (eKey && EFLM_DB[eKey]) {
+      _cvLastBVKey = eKey;
       const e = EFLM_DB[eKey];
 
       // Unit from EFLM_DB ('birim' field) — push to ALL unit fields
@@ -2891,9 +2922,9 @@ function syncAnalyteFromSource(source) {
         if (typeof ep09_calcBV === 'function') ep09_calcBV();
         // EP09 bias limit
         const ebl = document.getElementById('ep09-bias-limit');
-        if (ebl && !ebl._userSet) { ebl.value = des; }
+        if (ebl && !ebl._userSet && !ep09_isManualBias()) { ebl.value = des; }
         const esrc = document.getElementById('ep09-bias-src');
-        if (esrc) esrc.textContent = '(EFLM Desirable)';
+        if (esrc && !ep09_isManualBias()) esrc.textContent = '(EFLM Desirable)';
       }
     }
   }
@@ -9124,6 +9155,10 @@ function ep09_onAnalyteInput() {
   ep09_autoEFLM(analyte);
 }
 
+function ep09_isManualBias() {
+  return !!document.getElementById('ep09-ba-src-manual-btn')?.classList.contains('active');
+}
+
 function ep09_autoEFLM(analyte) {
   if (!analyte || typeof EFLM_DB === 'undefined') return;
   const unit = document.getElementById('ep09-unit')?.value?.trim() || '';
@@ -9133,9 +9168,12 @@ function ep09_autoEFLM(analyte) {
   if (e.cvi) { const el = document.getElementById('ep09-cvi'); if(el && !el._userEdited) el.value = e.cvi; }
   if (e.cvg) { const el = document.getElementById('ep09-cvg'); if(el && !el._userEdited) el.value = e.cvg; }
   // Reset bias-limit userSet so EFLM Desirable auto-applies
-  const blEl = document.getElementById('ep09-bias-limit'); if(blEl) blEl._userSet = false;
-  const srcEl = document.getElementById('ep09-bias-src');
-  if (srcEl) srcEl.textContent = '(EFLM auto-filled)';
+  // (a limit entered in Manual mode is the user's own and is left alone)
+  if (!ep09_isManualBias()) {
+    const blEl = document.getElementById('ep09-bias-limit'); if(blEl) blEl._userSet = false;
+    const srcEl = document.getElementById('ep09-bias-src');
+    if (srcEl) srcEl.textContent = '(EFLM auto-filled)';
+  }
   ep09_calcBV();
 }
 
@@ -9143,7 +9181,13 @@ function ep09_calcBV() {
   const cvi = parseFloat(document.getElementById('ep09-cvi')?.value) || 0;
   const cvg = parseFloat(document.getElementById('ep09-cvg')?.value) || 0;
   const row = document.getElementById('ep09-bv-row');
-  if (!cvi) { if(row) row.style.display='none'; return; }
+  if (!cvi) {
+    if(row) row.style.display='none';
+    // No CVI, no EFLM limit: do not leave the previous one for the report to read
+    ['opt','des','min'].forEach(l => { const c = document.getElementById('ep09-bvc-'+l+'-val'); if (c) c.textContent = '—'; });
+    if (!ep09_isManualBias()) { const s = document.getElementById('ep09-bias-src'); if (s) s.textContent = ''; }
+    return;
+  }
   if(row) row.style.display='block';
   const opt = (0.125 * Math.sqrt(cvi**2 + cvg**2)).toFixed(2);
   const des = (0.250 * Math.sqrt(cvi**2 + cvg**2)).toFixed(2);
@@ -9153,7 +9197,7 @@ function ep09_calcBV() {
   document.getElementById('ep09-bvc-min-val').textContent = min + '%';
   // Auto-apply Desirable to bias-limit if user hasn't manually set it
   const bl = document.getElementById('ep09-bias-limit');
-  if (bl && !bl._userSet) {
+  if (bl && !bl._userSet && !ep09_isManualBias()) {
     bl.value = des;
     document.getElementById('ep09-bias-type').value = 'relative';
     // Highlight active card as Desirable
@@ -9727,6 +9771,7 @@ function ep09_loadDemo() {
   document.getElementById('ep09-unit').value = 'mmol/L';
   document.getElementById('ep09-candidate').value = 'Demo Candidate';
   document.getElementById('ep09-comparator').value = 'Demo Comparator';
+  document.getElementById('ep09-bias-limit').value = 5;
   ep09_runAnalysis();
 }
 
@@ -9854,6 +9899,11 @@ function ep09_runAnalysis() {
   const data = ep09_EP09_DATA;
   if (!data || data.length < 5) { alert('No data available. Please import data first.'); return; }
 
+  if (!(parseFloat(document.getElementById('ep09-bias-limit')?.value) > 0)) {
+    alert('Please enter an allowable bias first. No EFLM value was found for this analyte.');
+    return;
+  }
+
   const pb = ep09_passingBablok(data);
   const ba = ep09_blandAltman(data);
 
@@ -9861,7 +9911,7 @@ function ep09_runAnalysis() {
   const unit    = document.getElementById('ep09-unit')?.value?.trim() || '';
   const cand    = document.getElementById('ep09-candidate')?.value?.trim() || 'Candidate';
   const comp    = document.getElementById('ep09-comparator')?.value?.trim() || 'Comparator';
-  const biasLim = parseFloat(document.getElementById('ep09-bias-limit')?.value) || 5;
+  const biasLim = parseFloat(document.getElementById('ep09-bias-limit')?.value);
   const biasType= document.getElementById('ep09-bias-type')?.value || 'relative';
   const biasSrc = document.getElementById('ep09-bias-src')?.textContent?.replace(/[()]/g,'').trim() || '';
   // Also get EFLM desirable for dual display (when manual mode is active)
