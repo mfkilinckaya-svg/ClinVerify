@@ -21,6 +21,11 @@ Statistical results (Passing-Bablok, Bland-Altman) are unchanged.
   as text instead of added, which placed every point outside the plot.
 - The box labelled "Bias at mean X" shows the Bland-Altman mean difference and is
   now labelled so.
+- **The Passing-Bablok line could be drawn with the wrong slope.** When the line
+  left the plot, its end point was moved to the border instead of cutting the line
+  there. The printed slope and intercept were correct.
+- Parentheses inside the source of a manual limit were removed ("56(11)" became
+  "5611").
 - **"Approved (auto)" was printed even when the verdict was FAIL.** The method
   comparison reports (EP09c, Mentor, Inter-Instrument) now follow the verdict of
   the analysis. Manual approval still overrides it.

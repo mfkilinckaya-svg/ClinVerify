@@ -9922,7 +9922,7 @@ function ep09_runAnalysis() {
   const comp    = document.getElementById('ep09-comparator')?.value?.trim() || 'Comparator';
   const biasLim = parseFloat(document.getElementById('ep09-bias-limit')?.value);
   const biasType= document.getElementById('ep09-bias-type')?.value || 'relative';
-  const biasSrc = document.getElementById('ep09-bias-src')?.textContent?.replace(/[()]/g,'').trim() || '';
+  const biasSrc = document.getElementById('ep09-bias-src')?.textContent?.trim().replace(/^\((.*)\)$/,'$1').trim() || '';
   // Also get EFLM desirable for dual display (when manual mode is active)
   const eflmDesVal = parseFloat(document.getElementById('ep09-bvc-des-val')?.textContent) || NaN;
   const isManualMode = document.getElementById('ep09-ba-src-manual-btn')?.classList.contains('active');
@@ -10121,22 +10121,21 @@ function ep09_scatterSVG(data, pb, comp, cand, unit) {
   const y1=yMin-yR*pad, y2=yMax+yR*pad;
   const sx=v=>(v-x1)/(x2-x1)*pw, sy=v=>(1-(v-y1)/(y2-y1))*ph;
 
-  // regression line
-  const rYlo=pb.b*x1+pb.a, rYhi=pb.b*x2+pb.a;
-  // identity line
-  const iYlo=x1, iYhi=x2;
-
   const dots = data.map(p =>
     `<circle cx="${(PAD.l+sx(p[0])).toFixed(1)}" cy="${(PAD.t+sy(p[1])).toFixed(1)}" r="3.5" fill="#3b82f6" fill-opacity="0.65" stroke="#1e40af" stroke-width="0.5"/>`
   ).join('');
 
-  const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
-  const rx1c=clamp(PAD.l+sx(x1),PAD.l,PAD.l+pw);
-  const rx2c=clamp(PAD.l+sx(x2),PAD.l,PAD.l+pw);
-  const ry1c=clamp(PAD.t+sy(rYlo),PAD.t,PAD.t+ph);
-  const ry2c=clamp(PAD.t+sy(rYhi),PAD.t,PAD.t+ph);
-  const iy1c=clamp(PAD.t+sy(iYlo),PAD.t,PAD.t+ph);
-  const iy2c=clamp(PAD.t+sy(iYhi),PAD.t,PAD.t+ph);
+  // Cut a line y = a + b·x where it leaves the plot. Moving only the end point to
+  // the border would change the slope that is drawn.
+  const clipLine=(a,b)=>{
+    let xa=x1, xb=x2;
+    if(b!==0){
+      const u=(y1-a)/b, v=(y2-a)/b;
+      xa=Math.max(x1,Math.min(u,v)); xb=Math.min(x2,Math.max(u,v));
+    }
+    return {x1:PAD.l+sx(xa), y1:PAD.t+sy(a+b*xa), x2:PAD.l+sx(xb), y2:PAD.t+sy(a+b*xb)};
+  };
+  const pbL=clipLine(pb.a,pb.b), idL=clipLine(0,1);
 
   // axis ticks
   const ticks=5;
@@ -10156,9 +10155,9 @@ function ep09_scatterSVG(data, pb, comp, cand, unit) {
     <rect x="${PAD.l}" y="${PAD.t}" width="${pw}" height="${ph}" fill="#f8fafc" stroke="#e2e8f0"/>
     ${xTicks}${yTicks}
     <!-- Identity line -->
-    <line x1="${PAD.l+sx(x1)}" y1="${PAD.t+sy(iYlo)}" x2="${PAD.l+sx(x2)}" y2="${PAD.t+sy(iYhi)}" stroke="#dc2626" stroke-width="1.2" stroke-dasharray="6,4"/>
+    <line class="ep09-id-line" x1="${idL.x1}" y1="${idL.y1}" x2="${idL.x2}" y2="${idL.y2}" stroke="#dc2626" stroke-width="1.2" stroke-dasharray="6,4"/>
     <!-- PB regression line -->
-    <line x1="${rx1c}" y1="${ry1c}" x2="${rx2c}" y2="${ry2c}" stroke="#1e40af" stroke-width="2"/>
+    <line class="ep09-pb-line" x1="${pbL.x1}" y1="${pbL.y1}" x2="${pbL.x2}" y2="${pbL.y2}" stroke="#1e40af" stroke-width="2"/>
     ${dots}
     <!-- Axis labels -->
     <text x="${PAD.l+pw/2}" y="${H-4}" text-anchor="middle" font-size="11" fill="#334155">${comp} (X)${unit?' ['+unit+']':''}</text>
